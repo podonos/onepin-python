@@ -136,8 +136,10 @@ class WorkspaceMembersClient:
         """
         Remove an active member from the workspace. Admin only.
 
-        The removed member immediately loses access to all workspace resources.
-        They receive an email notification informing them they have been removed.
+        The removed member immediately loses access to all workspace resources,
+        including through API keys: every key they created in this workspace is
+        revoked. They receive an email notification informing them they have been
+        removed.
 
         Two protections prevent accidental lockouts:
         - The workspace owner cannot be removed.
@@ -507,8 +509,10 @@ class AsyncWorkspaceMembersClient:
         """
         Remove an active member from the workspace. Admin only.
 
-        The removed member immediately loses access to all workspace resources.
-        They receive an email notification informing them they have been removed.
+        The removed member immediately loses access to all workspace resources,
+        including through API keys: every key they created in this workspace is
+        revoked. They receive an email notification informing them they have been
+        removed.
 
         Two protections prevent accidental lockouts:
         - The workspace owner cannot be removed.
