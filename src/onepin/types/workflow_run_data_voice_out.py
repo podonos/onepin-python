@@ -8,9 +8,22 @@ from .workflow_run_data_voice_out_status import WorkflowRunDataVoiceOutStatus
 
 
 class WorkflowRunDataVoiceOut(UniversalBaseModel):
+    """
+    The voice behind a take and the settings the take was made with.
+
+    ``emotion`` and ``speed`` come from the take's own generation record, so they say
+    what reached the model, not what the node is configured with now: null when the
+    take set none, when the model or voice dropped it, when a speed had no measured
+    curve (nothing was sent), and on every take made before the record existed.
+    ``speed`` is a multiplier of the model's default pace; for a request the model
+    cannot reach it is the nearest multiplier that was sent instead.
+    """
+
     display_name: typing.Optional[str] = None
     status: WorkflowRunDataVoiceOutStatus
     reason: typing.Optional[str] = None
+    emotion: typing.Optional[str] = None
+    speed: typing.Optional[float] = None
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2
