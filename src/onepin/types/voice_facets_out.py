@@ -20,7 +20,7 @@ class VoiceFacetsOut(UniversalBaseModel):
       (provider/model restricted to the enabled catalog, language to the
       supported-locale allowlist), so selecting one never yields a 422 or empty
       page. Sorted count DESC, then value ASC.
-    * **Enum** — ``genders``, ``ages``, ``categories``, ``accents``: the FULL
+    * **Enum** — ``genders``, ``ages``, ``energies``, ``categories``, ``accents``: the FULL
       fixed enum is always returned in natural enum order, including count-0
       values (the FE greys those out). ``label`` is ``None`` (the FE owns enum
       labels).
@@ -29,6 +29,11 @@ class VoiceFacetsOut(UniversalBaseModel):
     every OTHER active filter but exclude that dimension's own selection, so a
     chip's number reflects "results if I also pick this" without the dimension
     suppressing its own alternatives.
+
+    ``controls`` is an enum dimension with one exception: its counts KEEP the
+    selected controls. The ``control`` filter is AND, so picking one more control
+    narrows the list instead of widening it. A value's count is the number of
+    voices that match every current filter plus that value.
     """
 
     providers: typing.List[VoiceFacetItem]
@@ -40,8 +45,10 @@ class VoiceFacetsOut(UniversalBaseModel):
 
     genders: typing.List[VoiceFacetItem]
     ages: typing.List[VoiceFacetItem]
+    energies: typing.List[VoiceFacetItem]
     categories: typing.List[VoiceFacetItem]
     accents: typing.List[VoiceFacetItem]
+    controls: typing.List[VoiceFacetItem]
 
     if IS_PYDANTIC_V2:
         model_config: typing.ClassVar[pydantic.ConfigDict] = pydantic.ConfigDict(extra="allow", frozen=True)  # type: ignore # Pydantic v2
