@@ -5,8 +5,11 @@ import typing
 from ..core.client_wrapper import AsyncClientWrapper, SyncClientWrapper
 from ..core.request_options import RequestOptions
 from ..types.api_response_dict import ApiResponseDict
+from ..types.api_response_download_url_out import ApiResponseDownloadUrlOut
 from ..types.api_response_upload_create_response import ApiResponseUploadCreateResponse
 from ..types.api_response_upload_out import ApiResponseUploadOut
+from ..types.api_response_upload_transcription_estimate_out import ApiResponseUploadTranscriptionEstimateOut
+from ..types.api_response_upload_transcription_out import ApiResponseUploadTranscriptionOut
 from .raw_client import AsyncRawUploadsClient, RawUploadsClient
 from .types.upload_confirm_request_context_type import UploadConfirmRequestContextType
 from .types.upload_request_category import UploadRequestCategory
@@ -50,7 +53,9 @@ class UploadsClient:
 
         `category` controls which file formats are accepted:
         - `script` — text-based formats (txt, pdf)
-        - `dictionary` — audio formats (mp3, wav, m4a, ogg, webm)
+        - `dictionary` — pronunciation audio (mp3, wav, m4a, ogg, webm): a recording read
+          once by `POST /dictionary/recognitions` (`upload_id`), then deleted; not confirmed
+        - `audio` — bring-your-own-audio source clips (wav, mp3, flac)
 
         The presigned URL expires within a short window (see `upload_url` TTL in the
         response). If the URL expires before the PUT completes, discard this upload
@@ -67,7 +72,7 @@ class UploadsClient:
             Original filename including extension (e.g. `script.txt`). Must include a file extension.
 
         category : UploadRequestCategory
-            File category. Determines which formats are accepted: `script` for text formats (txt, pdf); `dictionary` for audio formats (mp3, wav, m4a, ogg, webm).
+            File category. Determines which formats are accepted: `script` for text formats (txt, pdf); `dictionary` for pronunciation audio (mp3, wav, m4a, ogg, webm); `audio` for bring-your-own-audio source clips (wav, mp3, flac); `media` for a video or audio recording to take a script and a voice from (mp4, mov, webm, m4a, mp3, wav).
 
         workspace_id : typing.Optional[str]
 
@@ -176,8 +181,8 @@ class UploadsClient:
         `editor` role in that workspace (viewers get 403); the workspace is inferred from
         the resource when `X-Workspace-Id` is omitted. Workspace membership is always
         required (non-members get 404). The internal `playground` context replaces the
-        `editor` requirement with current platform-admin identity. API-key callers are
-        workspace-scoped already and bypass the role check for non-playground contexts.
+        `editor` requirement with current platform-admin identity. An API key is held to
+        its owner's current role, so a key created by a viewer gets 403 like the viewer.
 
         Dual-auth: Bearer JWT or API key (scope `uploads:write`).
 
@@ -227,6 +232,7 @@ class UploadsClient:
         self,
         upload_id: str,
         *,
+        if_unreferenced: typing.Optional[bool] = None,
         workspace_id: typing.Optional[str] = None,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> ApiResponseDict:
@@ -236,6 +242,11 @@ class UploadsClient:
         Permanently removes the upload record and schedules the stored file for
         deletion. The record is removed first; the file is cleaned up asynchronously
         after the response so storage removal only happens after a successful commit.
+
+        An Audio Input run keeps its own copy of each clip it used, so deleting the upload
+        does not delete those copies: past runs keep playing their original recording. The
+        copies, and any corrected splice of them, are erased when the uploader's account is
+        purged (`services/gdpr.py`).
 
         If the upload was previously confirmed against a workspace-scoped resource,
         the consumed storage bytes are released back to the workspace quota, keeping
@@ -249,11 +260,27 @@ class UploadsClient:
         workspace-role gate applies — a caller can only remove their own upload, never another
         member's workspace content.
 
+        Pass `if_unreferenced=true` to make the delete reference-aware: if any live
+        (non-deleted) workflow in the upload's workspace, or any in-flight (pending, running
+        or paused) run's frozen definition, still names the upload, it is retained and the
+        response is `{"deleted": false, "retained": "referenced"}` with no storage change;
+        otherwise it is deleted as above and the response is `{"deleted": true}`. Without
+        the flag the behavior and the empty `{}` response are unchanged.
+
+        Unlike the plain delete, the flagged path additionally requires the `editor` role in
+        the upload's workspace (non-members get 404, checked first; members below editor get
+        403), since it reads the workspace's workflow definitions and runs. An API key is held
+        to its owner's current role here, the same as any editor (a key created by a viewer gets
+        403). An upload not bound to any workspace has no role to check and is deleted as before.
+
         Dual-auth: Bearer JWT or API key (scope `uploads:write`).
 
         Parameters
         ----------
         upload_id : str
+
+        if_unreferenced : typing.Optional[bool]
+            When true, delete only if nothing in the upload's workspace still uses it: no live workflow and no in-flight (pending, running or paused) run references it (a `source_audio` line's `audio_upload_id` or a `source_script` node's `upload_ids`). A referenced upload is kept: nothing is deleted and no storage is released. Default false deletes unconditionally.
 
         workspace_id : typing.Optional[str]
 
@@ -276,7 +303,175 @@ class UploadsClient:
             upload_id="upload_id",
         )
         """
-        _response = self._raw_client.delete(upload_id, workspace_id=workspace_id, request_options=request_options)
+        _response = self._raw_client.delete(
+            upload_id, if_unreferenced=if_unreferenced, workspace_id=workspace_id, request_options=request_options
+        )
+        return _response.data
+
+    def playback(
+        self, upload_id: str, *, request_options: typing.Optional[RequestOptions] = None
+    ) -> ApiResponseDownloadUrlOut:
+        """
+        Get a short-lived link that plays an uploaded audio file.
+
+        The link is signed `inline`, so opening it plays the audio in a browser, and it works
+        as the source of an audio player. Only `audio` uploads that finished uploading can be
+        played. The link stops working at `expires_at`; ask again for a fresh one.
+
+        Access follows the upload's own workspace, not the `X-Workspace-Id` header: any member
+        of that workspace may listen, and an API key may listen to its own user's uploads in
+        its own workspace. An upload bound to no workspace plays only for its owner, signed in.
+        Any other caller, including one asking for an upload in a deleted workspace, gets 404,
+        the same response as an id that does not exist.
+
+        Dual-auth: Bearer JWT or API key (scope `uploads:write`).
+
+        Parameters
+        ----------
+        upload_id : str
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        ApiResponseDownloadUrlOut
+            Successful Response
+
+        Examples
+        --------
+        from onepin import OnePinClient
+
+        client = OnePinClient(
+            token="YOUR_TOKEN",
+        )
+        client.uploads.playback(
+            upload_id="upload_id",
+        )
+        """
+        _response = self._raw_client.playback(upload_id, request_options=request_options)
+        return _response.data
+
+    def estimate_upload_transcription(
+        self,
+        upload_id: str,
+        *,
+        workspace_id: typing.Optional[str] = None,
+        request_options: typing.Optional[RequestOptions] = None,
+    ) -> ApiResponseUploadTranscriptionEstimateOut:
+        """
+        What transcribing a staged recording costs. Nothing is charged and nothing is kept.
+
+        For a recording whose words should become a script. Create a `media` upload
+        (`POST /uploads`, `category: media`: mp4, mov, webm, m4a, mp3 or wav), PUT the file to its
+        `upload_url`, do NOT confirm it, and send its id here. The recording's audio is decoded to
+        measure it, and `credits` is what `POST /uploads/{id}/transcription` will charge:
+        `credits_per_minute` per minute of audio, prorated per second, rounded up, at least 1.
+
+        Refused with a sentence the person can act on: not a video or recording (415), no sound,
+        under a second, or longer than the limit (422), taking too long to read (504). The first
+        two delete the upload, since the same file would be refused again; a 400 (the file has not
+        been PUT yet) and a 504 keep it.
+
+        `workflows:run` for an API key, the scope that spends credits, and the editor role in the
+        workspace, as for starting a run. Rate limited per user, together with the transcription.
+
+        Parameters
+        ----------
+        upload_id : str
+
+        workspace_id : typing.Optional[str]
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        ApiResponseUploadTranscriptionEstimateOut
+            Successful Response
+
+        Examples
+        --------
+        from onepin import OnePinClient
+
+        client = OnePinClient(
+            token="YOUR_TOKEN",
+        )
+        client.uploads.estimate_upload_transcription(
+            upload_id="upload_id",
+        )
+        """
+        _response = self._raw_client.estimate_upload_transcription(
+            upload_id, workspace_id=workspace_id, request_options=request_options
+        )
+        return _response.data
+
+    def transcribe_upload(
+        self,
+        upload_id: str,
+        *,
+        max_credits: int,
+        workspace_id: typing.Optional[str] = None,
+        language: typing.Optional[str] = OMIT,
+        request_options: typing.Optional[RequestOptions] = None,
+    ) -> ApiResponseUploadTranscriptionOut:
+        """
+        Turn what is said in a staged recording into script lines. Spends credits.
+
+        Send the same upload `GET /uploads/{id}/transcription/estimate` measured, with its
+        `credits` as `max_credits`. The charge is never above `max_credits`: a recording that
+        costs more is refused with 409 (`details` carries the price) and nothing is charged. The
+        workspace's credit owner pays, as for a run. A balance that cannot cover the price is a
+        402 before the recognizer runs, and nothing is charged.
+
+        The language is detected from the audio unless `language` names it. The recognizer's own
+        no-speech marks decide what is kept, so a recording with no speech in it is refused (422)
+        rather than returned as an empty script. **The recording is deleted once transcribed**,
+        upload row and stored file alike, so the same `upload_id` cannot be sent twice; it is kept
+        on a 402, a 409, a 503 and a 504, so the call can be repeated.
+
+        `workflows:run` for an API key and the editor role in the workspace, like the estimate.
+        Returns 503 when this environment has no speech recognizer or it is failing.
+
+        Parameters
+        ----------
+        upload_id : str
+
+        max_credits : int
+            The most this call may charge: the `credits` from `GET /uploads/{id}/transcription/estimate`. A recording that costs more is refused with 409 and nothing is charged.
+
+        workspace_id : typing.Optional[str]
+
+        language : typing.Optional[str]
+            The recording's language as an ISO 639-1 code (`en`, `ko`), only when it is known. Omit it and the language is detected from the audio.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        ApiResponseUploadTranscriptionOut
+            Successful Response
+
+        Examples
+        --------
+        from onepin import OnePinClient
+
+        client = OnePinClient(
+            token="YOUR_TOKEN",
+        )
+        client.uploads.transcribe_upload(
+            upload_id="upload_id",
+            max_credits=1,
+        )
+        """
+        _response = self._raw_client.transcribe_upload(
+            upload_id,
+            max_credits=max_credits,
+            workspace_id=workspace_id,
+            language=language,
+            request_options=request_options,
+        )
         return _response.data
 
 
@@ -315,7 +510,9 @@ class AsyncUploadsClient:
 
         `category` controls which file formats are accepted:
         - `script` — text-based formats (txt, pdf)
-        - `dictionary` — audio formats (mp3, wav, m4a, ogg, webm)
+        - `dictionary` — pronunciation audio (mp3, wav, m4a, ogg, webm): a recording read
+          once by `POST /dictionary/recognitions` (`upload_id`), then deleted; not confirmed
+        - `audio` — bring-your-own-audio source clips (wav, mp3, flac)
 
         The presigned URL expires within a short window (see `upload_url` TTL in the
         response). If the URL expires before the PUT completes, discard this upload
@@ -332,7 +529,7 @@ class AsyncUploadsClient:
             Original filename including extension (e.g. `script.txt`). Must include a file extension.
 
         category : UploadRequestCategory
-            File category. Determines which formats are accepted: `script` for text formats (txt, pdf); `dictionary` for audio formats (mp3, wav, m4a, ogg, webm).
+            File category. Determines which formats are accepted: `script` for text formats (txt, pdf); `dictionary` for pronunciation audio (mp3, wav, m4a, ogg, webm); `audio` for bring-your-own-audio source clips (wav, mp3, flac); `media` for a video or audio recording to take a script and a voice from (mp4, mov, webm, m4a, mp3, wav).
 
         workspace_id : typing.Optional[str]
 
@@ -457,8 +654,8 @@ class AsyncUploadsClient:
         `editor` role in that workspace (viewers get 403); the workspace is inferred from
         the resource when `X-Workspace-Id` is omitted. Workspace membership is always
         required (non-members get 404). The internal `playground` context replaces the
-        `editor` requirement with current platform-admin identity. API-key callers are
-        workspace-scoped already and bypass the role check for non-playground contexts.
+        `editor` requirement with current platform-admin identity. An API key is held to
+        its owner's current role, so a key created by a viewer gets 403 like the viewer.
 
         Dual-auth: Bearer JWT or API key (scope `uploads:write`).
 
@@ -516,6 +713,7 @@ class AsyncUploadsClient:
         self,
         upload_id: str,
         *,
+        if_unreferenced: typing.Optional[bool] = None,
         workspace_id: typing.Optional[str] = None,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> ApiResponseDict:
@@ -525,6 +723,11 @@ class AsyncUploadsClient:
         Permanently removes the upload record and schedules the stored file for
         deletion. The record is removed first; the file is cleaned up asynchronously
         after the response so storage removal only happens after a successful commit.
+
+        An Audio Input run keeps its own copy of each clip it used, so deleting the upload
+        does not delete those copies: past runs keep playing their original recording. The
+        copies, and any corrected splice of them, are erased when the uploader's account is
+        purged (`services/gdpr.py`).
 
         If the upload was previously confirmed against a workspace-scoped resource,
         the consumed storage bytes are released back to the workspace quota, keeping
@@ -538,11 +741,27 @@ class AsyncUploadsClient:
         workspace-role gate applies — a caller can only remove their own upload, never another
         member's workspace content.
 
+        Pass `if_unreferenced=true` to make the delete reference-aware: if any live
+        (non-deleted) workflow in the upload's workspace, or any in-flight (pending, running
+        or paused) run's frozen definition, still names the upload, it is retained and the
+        response is `{"deleted": false, "retained": "referenced"}` with no storage change;
+        otherwise it is deleted as above and the response is `{"deleted": true}`. Without
+        the flag the behavior and the empty `{}` response are unchanged.
+
+        Unlike the plain delete, the flagged path additionally requires the `editor` role in
+        the upload's workspace (non-members get 404, checked first; members below editor get
+        403), since it reads the workspace's workflow definitions and runs. An API key is held
+        to its owner's current role here, the same as any editor (a key created by a viewer gets
+        403). An upload not bound to any workspace has no role to check and is deleted as before.
+
         Dual-auth: Bearer JWT or API key (scope `uploads:write`).
 
         Parameters
         ----------
         upload_id : str
+
+        if_unreferenced : typing.Optional[bool]
+            When true, delete only if nothing in the upload's workspace still uses it: no live workflow and no in-flight (pending, running or paused) run references it (a `source_audio` line's `audio_upload_id` or a `source_script` node's `upload_ids`). A referenced upload is kept: nothing is deleted and no storage is released. Default false deletes unconditionally.
 
         workspace_id : typing.Optional[str]
 
@@ -573,5 +792,197 @@ class AsyncUploadsClient:
 
         asyncio.run(main())
         """
-        _response = await self._raw_client.delete(upload_id, workspace_id=workspace_id, request_options=request_options)
+        _response = await self._raw_client.delete(
+            upload_id, if_unreferenced=if_unreferenced, workspace_id=workspace_id, request_options=request_options
+        )
+        return _response.data
+
+    async def playback(
+        self, upload_id: str, *, request_options: typing.Optional[RequestOptions] = None
+    ) -> ApiResponseDownloadUrlOut:
+        """
+        Get a short-lived link that plays an uploaded audio file.
+
+        The link is signed `inline`, so opening it plays the audio in a browser, and it works
+        as the source of an audio player. Only `audio` uploads that finished uploading can be
+        played. The link stops working at `expires_at`; ask again for a fresh one.
+
+        Access follows the upload's own workspace, not the `X-Workspace-Id` header: any member
+        of that workspace may listen, and an API key may listen to its own user's uploads in
+        its own workspace. An upload bound to no workspace plays only for its owner, signed in.
+        Any other caller, including one asking for an upload in a deleted workspace, gets 404,
+        the same response as an id that does not exist.
+
+        Dual-auth: Bearer JWT or API key (scope `uploads:write`).
+
+        Parameters
+        ----------
+        upload_id : str
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        ApiResponseDownloadUrlOut
+            Successful Response
+
+        Examples
+        --------
+        import asyncio
+
+        from onepin import AsyncOnePinClient
+
+        client = AsyncOnePinClient(
+            token="YOUR_TOKEN",
+        )
+
+
+        async def main() -> None:
+            await client.uploads.playback(
+                upload_id="upload_id",
+            )
+
+
+        asyncio.run(main())
+        """
+        _response = await self._raw_client.playback(upload_id, request_options=request_options)
+        return _response.data
+
+    async def estimate_upload_transcription(
+        self,
+        upload_id: str,
+        *,
+        workspace_id: typing.Optional[str] = None,
+        request_options: typing.Optional[RequestOptions] = None,
+    ) -> ApiResponseUploadTranscriptionEstimateOut:
+        """
+        What transcribing a staged recording costs. Nothing is charged and nothing is kept.
+
+        For a recording whose words should become a script. Create a `media` upload
+        (`POST /uploads`, `category: media`: mp4, mov, webm, m4a, mp3 or wav), PUT the file to its
+        `upload_url`, do NOT confirm it, and send its id here. The recording's audio is decoded to
+        measure it, and `credits` is what `POST /uploads/{id}/transcription` will charge:
+        `credits_per_minute` per minute of audio, prorated per second, rounded up, at least 1.
+
+        Refused with a sentence the person can act on: not a video or recording (415), no sound,
+        under a second, or longer than the limit (422), taking too long to read (504). The first
+        two delete the upload, since the same file would be refused again; a 400 (the file has not
+        been PUT yet) and a 504 keep it.
+
+        `workflows:run` for an API key, the scope that spends credits, and the editor role in the
+        workspace, as for starting a run. Rate limited per user, together with the transcription.
+
+        Parameters
+        ----------
+        upload_id : str
+
+        workspace_id : typing.Optional[str]
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        ApiResponseUploadTranscriptionEstimateOut
+            Successful Response
+
+        Examples
+        --------
+        import asyncio
+
+        from onepin import AsyncOnePinClient
+
+        client = AsyncOnePinClient(
+            token="YOUR_TOKEN",
+        )
+
+
+        async def main() -> None:
+            await client.uploads.estimate_upload_transcription(
+                upload_id="upload_id",
+            )
+
+
+        asyncio.run(main())
+        """
+        _response = await self._raw_client.estimate_upload_transcription(
+            upload_id, workspace_id=workspace_id, request_options=request_options
+        )
+        return _response.data
+
+    async def transcribe_upload(
+        self,
+        upload_id: str,
+        *,
+        max_credits: int,
+        workspace_id: typing.Optional[str] = None,
+        language: typing.Optional[str] = OMIT,
+        request_options: typing.Optional[RequestOptions] = None,
+    ) -> ApiResponseUploadTranscriptionOut:
+        """
+        Turn what is said in a staged recording into script lines. Spends credits.
+
+        Send the same upload `GET /uploads/{id}/transcription/estimate` measured, with its
+        `credits` as `max_credits`. The charge is never above `max_credits`: a recording that
+        costs more is refused with 409 (`details` carries the price) and nothing is charged. The
+        workspace's credit owner pays, as for a run. A balance that cannot cover the price is a
+        402 before the recognizer runs, and nothing is charged.
+
+        The language is detected from the audio unless `language` names it. The recognizer's own
+        no-speech marks decide what is kept, so a recording with no speech in it is refused (422)
+        rather than returned as an empty script. **The recording is deleted once transcribed**,
+        upload row and stored file alike, so the same `upload_id` cannot be sent twice; it is kept
+        on a 402, a 409, a 503 and a 504, so the call can be repeated.
+
+        `workflows:run` for an API key and the editor role in the workspace, like the estimate.
+        Returns 503 when this environment has no speech recognizer or it is failing.
+
+        Parameters
+        ----------
+        upload_id : str
+
+        max_credits : int
+            The most this call may charge: the `credits` from `GET /uploads/{id}/transcription/estimate`. A recording that costs more is refused with 409 and nothing is charged.
+
+        workspace_id : typing.Optional[str]
+
+        language : typing.Optional[str]
+            The recording's language as an ISO 639-1 code (`en`, `ko`), only when it is known. Omit it and the language is detected from the audio.
+
+        request_options : typing.Optional[RequestOptions]
+            Request-specific configuration.
+
+        Returns
+        -------
+        ApiResponseUploadTranscriptionOut
+            Successful Response
+
+        Examples
+        --------
+        import asyncio
+
+        from onepin import AsyncOnePinClient
+
+        client = AsyncOnePinClient(
+            token="YOUR_TOKEN",
+        )
+
+
+        async def main() -> None:
+            await client.uploads.transcribe_upload(
+                upload_id="upload_id",
+                max_credits=1,
+            )
+
+
+        asyncio.run(main())
+        """
+        _response = await self._raw_client.transcribe_upload(
+            upload_id,
+            max_credits=max_credits,
+            workspace_id=workspace_id,
+            language=language,
+            request_options=request_options,
+        )
         return _response.data

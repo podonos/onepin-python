@@ -181,6 +181,7 @@ class ProvidersClient:
         *,
         offset: typing.Optional[int] = None,
         limit: typing.Optional[int] = None,
+        provider_voice_id: typing.Optional[str] = None,
         workspace_id: typing.Optional[str] = None,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> ApiCountedListResponseCatalogVoiceOut:
@@ -223,6 +224,9 @@ class ProvidersClient:
         limit : typing.Optional[int]
             Page size (max 100).
 
+        provider_voice_id : typing.Optional[str]
+            Return only the voice with this provider voice id (at most one row). Use it to read one voice's `emotion_options` without paging through a model's whole voice list.
+
         workspace_id : typing.Optional[str]
 
         request_options : typing.Optional[RequestOptions]
@@ -246,7 +250,13 @@ class ProvidersClient:
         )
         """
         _response = self._raw_client.list_catalog_provider_model_voices(
-            provider, model, offset=offset, limit=limit, workspace_id=workspace_id, request_options=request_options
+            provider,
+            model,
+            offset=offset,
+            limit=limit,
+            provider_voice_id=provider_voice_id,
+            workspace_id=workspace_id,
+            request_options=request_options,
         )
         return _response.data
 
@@ -496,6 +506,7 @@ class AsyncProvidersClient:
         *,
         offset: typing.Optional[int] = None,
         limit: typing.Optional[int] = None,
+        provider_voice_id: typing.Optional[str] = None,
         workspace_id: typing.Optional[str] = None,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> ApiCountedListResponseCatalogVoiceOut:
@@ -538,6 +549,9 @@ class AsyncProvidersClient:
         limit : typing.Optional[int]
             Page size (max 100).
 
+        provider_voice_id : typing.Optional[str]
+            Return only the voice with this provider voice id (at most one row). Use it to read one voice's `emotion_options` without paging through a model's whole voice list.
+
         workspace_id : typing.Optional[str]
 
         request_options : typing.Optional[RequestOptions]
@@ -569,7 +583,13 @@ class AsyncProvidersClient:
         asyncio.run(main())
         """
         _response = await self._raw_client.list_catalog_provider_model_voices(
-            provider, model, offset=offset, limit=limit, workspace_id=workspace_id, request_options=request_options
+            provider,
+            model,
+            offset=offset,
+            limit=limit,
+            provider_voice_id=provider_voice_id,
+            workspace_id=workspace_id,
+            request_options=request_options,
         )
         return _response.data
 
