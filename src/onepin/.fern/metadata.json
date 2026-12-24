@@ -30,7 +30,7 @@
       }
     ]
   },
-  "originGitCommit": "db2c1256f5364e905e5cbbe9fa70c40003063442",
+  "originGitCommit": "cf3e6ec1fb1f6cecc68eaefccf62921f3f559d28",
   "originGitCommitIsDirty": false,
   "invokedBy": "ci",
   "ciProvider": "github"

@@ -1057,10 +1057,11 @@ class WorkflowsClient:
         — the normal case when one line needs redoing — makes their numbers disagree with what is
         actually charged.
 
-        Read-only: no run row, no credit hold, no charge. Like every estimate, the figure is a
-        ceiling (it prices the full graph for that line, including the upstream nodes a redo
-        carries over rather than re-runs) and the balance fields are redacted unless the caller is
-        the account that would be billed.
+        Read-only: no run row, no credit hold, no charge. It prices only what the redo runs: the
+        line's own generator and the nodes after it, in that line's language. The script, the
+        translation and the workflow's other languages are carried over from the run and cost
+        nothing. Like every estimate the figure is a ceiling, and the balance fields are redacted
+        unless the caller is the account that would be billed.
 
         * 404 — unknown workflow, unknown run, a run in another workspace, or a `line_id` that
           does not appear in the run at all (`details[].reason = line_not_found_in_run`).
@@ -3273,10 +3274,11 @@ class AsyncWorkflowsClient:
         — the normal case when one line needs redoing — makes their numbers disagree with what is
         actually charged.
 
-        Read-only: no run row, no credit hold, no charge. Like every estimate, the figure is a
-        ceiling (it prices the full graph for that line, including the upstream nodes a redo
-        carries over rather than re-runs) and the balance fields are redacted unless the caller is
-        the account that would be billed.
+        Read-only: no run row, no credit hold, no charge. It prices only what the redo runs: the
+        line's own generator and the nodes after it, in that line's language. The script, the
+        translation and the workflow's other languages are carried over from the run and cost
+        nothing. Like every estimate the figure is a ceiling, and the balance fields are redacted
+        unless the caller is the account that would be billed.
 
         * 404 — unknown workflow, unknown run, a run in another workspace, or a `line_id` that
           does not appear in the run at all (`details[].reason = line_not_found_in_run`).
