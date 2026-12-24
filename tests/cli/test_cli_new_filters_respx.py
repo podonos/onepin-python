@@ -7,6 +7,7 @@ never reaches the wire (wrong dest, dropped default, list where the SDK wants a 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import httpx
@@ -78,6 +79,14 @@ _ESTIMATE = {
     "deficit_at_max": 0,
     "can_run": True,
 }
+
+
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _plain(text: str) -> str:
+    """Output without ANSI styling: with color on (as under CI) Rich splits each `--flag` into two spans."""
+    return _ANSI.sub("", text)
 
 
 def _invoke(*argv: str):
@@ -308,7 +317,7 @@ class TestRunDictionarySelection:
         result = _invoke("workflows", "run", "wf-1", "--dictionary", "selected")
 
         assert result.exit_code == 2
-        assert "--dictionary-entries" in result.output
+        assert "--dictionary-entries" in _plain(result.output)
         assert not run.called
 
     @respx.mock
