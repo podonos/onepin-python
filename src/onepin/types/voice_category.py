@@ -4,7 +4,16 @@ import typing
 
 VoiceCategory = typing.Union[
     typing.Literal[
-        "news", "narration", "story", "podcast", "conversational", "social_media", "educational", "business"
+        "news",
+        "narration",
+        "story",
+        "podcast",
+        "conversational",
+        "social_media",
+        "educational",
+        "business",
+        "customer_service",
+        "advertising",
     ],
     typing.Any,
 ]

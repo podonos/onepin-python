@@ -59,7 +59,11 @@ _NEVER_A_FLAG = {"self", "request_options"}
 # look identical in a command table -- which is exactly how the voice filters sat unexposed --
 # so an entry here is a decision written down, and `test_allowlist_has_no_stale_entries`
 # deletes it the moment it stops being true.
-_INTENTIONALLY_UNEXPOSED: dict[tuple[str, ...], dict[str, str]] = {}
+_INTENTIONALLY_UNEXPOSED: dict[tuple[str, ...], dict[str, str]] = {
+    ("workflows", "list"): {
+        "ran_by": "Deprecated alias of `touched_by` (same filter, scheduled for removal); --touched-by covers it.",
+    },
+}
 
 
 def _resolve_cmd_method(cmd: Cmd):
@@ -100,6 +104,38 @@ def test_node_type_choices_are_not_empty() -> None:
     assert {"source_script", "operator_generator"} <= set(choices), (
         f"NodeType derivation yielded {choices!r} — the generated NodeType shape likely changed"
     )
+
+
+def _literal_values(alias) -> tuple[str, ...]:
+    return tuple(value for branch in get_args(alias) for value in get_args(branch) if isinstance(value, str))
+
+
+def test_workflow_uploads_category_choices_match_endpoint_type() -> None:
+    """`workflows uploads --category` borrows the upload enum; it must equal the endpoint's own.
+
+    The endpoint's alias lives under `onepin.workflows`, which the CLI may not import at startup,
+    so the choices come from `UploadRequestCategory` instead. That is only correct while the two
+    agree, and nothing else would notice the day they stop.
+    """
+    from onepin.workflows.types import ListWorkflowUploadsApiV1WorkflowsWorkflowIdUploadsGetRequestCategory
+
+    cmd = next(cmd for cmd in TABLE if cmd.path == ("workflows", "uploads"))
+    option = next(option for option in cmd.options if option.flag == "--category")
+
+    assert set(option.type) == set(
+        _literal_values(ListWorkflowUploadsApiV1WorkflowsWorkflowIdUploadsGetRequestCategory)
+    )
+
+
+def test_composite_choice_enums_match_generated_types() -> None:
+    """The composites' hand-listed Choice enums must equal the generated aliases they stand in for."""
+    from onepin._cli.commands.composites import DictionaryMode, DownloadFormat
+    from onepin.types import RunDictionarySelectionInMode
+    from onepin.workflows.types import DownloadRunApiV1WorkflowsWorkflowIdRunsRunIdDownloadGetRequestFormat
+
+    download_formats = _literal_values(DownloadRunApiV1WorkflowsWorkflowIdRunsRunIdDownloadGetRequestFormat)
+    assert {member.value for member in DownloadFormat} == set(download_formats)
+    assert {member.value for member in DictionaryMode} == set(_literal_values(RunDictionarySelectionInMode))
 
 
 @pytest.mark.parametrize("cmd", TABLE, ids=lambda c: ".".join(c.path))
@@ -273,20 +309,25 @@ _COMPOSITE_CALLS: dict[str, frozenset[str]] = {
     "uploads.create": frozenset({"filename", "category", "workspace_id"}),
     "voices.get": frozenset({"voice_id", "workspace_id"}),
     "voices.preview": frozenset({"voice_id", "language", "model", "workspace_id"}),
-    "workflows.download_run": frozenset({"workflow_id", "run_id", "workspace_id"}),
+    "workflows.download_run": frozenset({"workflow_id", "run_id", "workspace_id", "format"}),
     "workflows.download_run_node": frozenset({"workflow_id", "run_id", "node_id", "workspace_id"}),
     "workflows.duplicate_workflow": frozenset({"workflow_id", "workspace_id"}),
     "workflows.get": frozenset({"workflow_id", "workspace_id"}),
     "workflows.patch_workflow": frozenset({"workflow_id", "workspace_id", "name", "definition"}),
-    "workflows.preview_run": frozenset({"workflow_id", "workspace_id", "script_text", "source_language"}),
-    "workflows.runs.start": frozenset({"workflow_id", "workspace_id", "script_text", "source_language"}),
+    "workflows.preview_run": frozenset({"workflow_id", "workspace_id", "script_text", "source_language", "dictionary"}),
+    "workflows.runs.start": frozenset(
+        {"workflow_id", "workspace_id", "script_text", "source_language", "dictionary", "max_outcome_rates"}
+    ),
     "workflows.runs.status": frozenset({"workflow_id", "run_id", "workspace_id"}),
 }
 
-# Same contract as _INTENTIONALLY_UNEXPOSED, keyed by dotted SDK path. The run-input body
-# is now inlined (script_text/source_language are OMIT-defaulted kwargs), so both composites
-# pass them directly via composites._run_scoped_kwargs — nothing is left unexposed here.
-_COMPOSITE_UNEXPOSED: dict[str, dict[str, str]] = {}
+# Same contract as _INTENTIONALLY_UNEXPOSED, keyed by dotted SDK path.
+_COMPOSITE_UNEXPOSED: dict[str, dict[str, str]] = {
+    "workflows.preview_run": {
+        "max_outcome_rates": "The API documents it as ignored by the preview routes: it is a ceiling on what a "
+        "started run may be charged, and a preview starts nothing. `workflows run --max-outcome-rates` reaches it.",
+    },
+}
 
 
 def _resolve_composite_method(dotted: str):
@@ -433,10 +474,15 @@ _RESERVED_WORD = (
 # so a local correction survives exactly until the next PR. The fix belongs in the generator —
 # which `fern/generators.yml` pins to `latest`, so this list doubles as the record of what the
 # current unpinned generator gets wrong.
+_RUN_BODY_FIELDS = ("request", "script_text", "source_language", "dictionary", "max_outcome_rates")
+
 _REFERENCE_DEFECTS: dict[str, dict[str, str]] = {
-    "workflows.estimate_workflow": dict.fromkeys(("request", "script_text", "source_language"), _INLINED_BODY),
-    "workflows.preview_run": dict.fromkeys(("request", "script_text", "source_language"), _INLINED_BODY),
-    "workflows.runs.start": dict.fromkeys(("request", "script_text", "source_language"), _INLINED_BODY),
+    "dictionary.create_dictionary_entry": dict.fromkeys(
+        ("request", "word", "locale", "ipa", "type", "description"), _INLINED_BODY
+    ),
+    "workflows.estimate_workflow": dict.fromkeys(_RUN_BODY_FIELDS, _INLINED_BODY),
+    "workflows.preview_run": dict.fromkeys(_RUN_BODY_FIELDS, _INLINED_BODY),
+    "workflows.runs.start": dict.fromkeys(_RUN_BODY_FIELDS, _INLINED_BODY),
     "workspace_members.update_member_role": dict.fromkeys(("request", "role"), _INLINED_BODY),
     "workspace_members.update_invite_role": dict.fromkeys(("request", "role"), _INLINED_BODY),
     "workflows.runs_summary": dict.fromkeys(("from", "from_"), _RESERVED_WORD),

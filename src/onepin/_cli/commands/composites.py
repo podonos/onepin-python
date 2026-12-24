@@ -7,6 +7,7 @@ fast-startup guarantee holds.
 
 from __future__ import annotations
 
+import enum
 import json
 import time
 from pathlib import Path
@@ -22,6 +23,30 @@ from onepin._cli.render import render_json
 TERMINAL_RUN_STATES = frozenset({"completed", "failed", "cancelled"})
 
 
+# Choice options here are str Enums rather than `click.Choice`: Typer vendors its own click, so a
+# real click.Choice's BadParameter escapes as a traceback instead of a usage error. Hand-listed
+# because a class is what mypy accepts as an annotation; test_sdk_contract keeps both equal to
+# the generated aliases.
+class DictionaryMode(str, enum.Enum):
+    ALL = "all"
+    NONE = "none"
+    SELECTED = "selected"
+
+
+class DownloadFormat(str, enum.Enum):
+    ZIP = "zip"
+    SINGLE = "single"
+    SRT = "srt"
+    VTT = "vtt"
+
+
+_DICTIONARY_HELP = (
+    "Which workspace dictionary entries this run may apply: all, none, or selected (with "
+    "--dictionary-entries). Omit to use the workflow's saved settings."
+)
+_DICTIONARY_ENTRIES_HELP = "Comma-separated dictionary entry ids to apply; implies --dictionary selected."
+
+
 # === workflows run [--watch] =============================================================
 
 
@@ -33,6 +58,15 @@ def workflow_run(
     source_language: Optional[str] = typer.Option(
         None, "--source-language", help="BCP-47 language of --script (e.g. en-us); defaults to the saved language."
     ),
+    dictionary: Optional[DictionaryMode] = typer.Option(None, "--dictionary", help=_DICTIONARY_HELP),
+    dictionary_entries: Optional[str] = typer.Option(None, "--dictionary-entries", help=_DICTIONARY_ENTRIES_HELP),
+    max_outcome_rates: Optional[str] = typer.Option(
+        None,
+        "--max-outcome-rates",
+        help="Refuse the run (409) if any per-unit rate is now higher than these: JSON "
+        '{"<node_type>": <credits_per_unit>} inline or @path.json, typically the outcome_charges '
+        "rates `preview-run` quoted. A ceiling only; it never lowers the charge.",
+    ),
     watch: bool = typer.Option(False, "--watch", help="Poll run status until a terminal state."),
     timeout: float = typer.Option(300.0, "--timeout", help="Max seconds to watch before giving up."),
     json_output_local: bool = typer.Option(False, "--json", help="Emit JSON instead of text."),
@@ -43,11 +77,16 @@ def workflow_run(
     ``runs.status`` every 2s up to ``--timeout`` seconds; a terminal state exits 0
     (or 1 if failed), a timeout exits 1, and Ctrl-C prints the last status and exits 130.
     """
+    run_kwargs = _run_scoped_kwargs(script, source_language, dictionary, dictionary_entries)
+    rates = _parse_outcome_rates(max_outcome_rates)
+    if rates is not None:
+        run_kwargs["max_outcome_rates"] = rates
+
     json_on = output_json(json_output_local)
     with api_errors(json_on):
         client = get_client()
         kwargs = _maybe_workspace(client.workflows.runs.start)
-        kwargs.update(_run_scoped_kwargs(script, source_language))
+        kwargs.update(run_kwargs)
         started = client.workflows.runs.start(workflow_id, **kwargs)
         run = to_jsonable(getattr(started, "data", started))
         run_id = run.get("id") if isinstance(run, dict) else None
@@ -121,6 +160,8 @@ def workflow_preview_run(
     source_language: Optional[str] = typer.Option(
         None, "--source-language", help="BCP-47 language of --script (e.g. en-us); defaults to the saved language."
     ),
+    dictionary: Optional[DictionaryMode] = typer.Option(None, "--dictionary", help=_DICTIONARY_HELP),
+    dictionary_entries: Optional[str] = typer.Option(None, "--dictionary-entries", help=_DICTIONARY_ENTRIES_HELP),
     json_output_local: bool = typer.Option(False, "--json", help="Emit JSON instead of text."),
 ) -> None:
     """Estimate the credit cost of a run without executing it.
@@ -136,11 +177,12 @@ def workflow_preview_run(
     """
     from onepin._cli._dispatch import _render_keyvalue
 
+    run_kwargs = _run_scoped_kwargs(script, source_language, dictionary, dictionary_entries)
     json_on = output_json(json_output_local)
     with api_errors(json_on):
         client = get_client()
         kwargs = _maybe_workspace(client.workflows.preview_run)
-        kwargs.update(_run_scoped_kwargs(script, source_language))
+        kwargs.update(run_kwargs)
         resp = client.workflows.preview_run(workflow_id, **kwargs)
         payload = to_jsonable(getattr(resp, "data", resp))
         if json_on:
@@ -762,11 +804,18 @@ def run_download(
     workflow_id: str = typer.Argument(..., help="Workflow UUID."),
     run_id: str = typer.Argument(..., help="Run UUID."),
     out: str = typer.Option(..., "--out", help="Destination file path (required)."),
+    download_format: Optional[DownloadFormat] = typer.Option(
+        None,
+        "--format",
+        help="zip (default): one audio file per line. single: the lines joined into one audio file "
+        "per output (a bare WAV when the run has one output, else a ZIP of them). srt/vtt: "
+        "subtitles timed to the joined audio.",
+    ),
     force: bool = typer.Option(False, "--force", help="Overwrite an existing file."),
     json_output_local: bool = typer.Option(False, "--json", help="Emit JSON instead of text."),
 ) -> None:
     """Download a run's full export to ``--out`` (atomic write, refuses to clobber without --force)."""
-    _download(workflow_id, run_id, None, out, force, json_output_local)
+    _download(workflow_id, run_id, None, out, force, json_output_local, download_format)
 
 
 def run_download_node(
@@ -788,6 +837,7 @@ def _download(
     out: str,
     force: bool,
     json_output_local: bool,
+    download_format: Optional[DownloadFormat] = None,
 ) -> None:
     import httpx
 
@@ -802,7 +852,8 @@ def _download(
         client = get_client()
         if node_id is None:
             method = client.workflows.download_run
-            resp = method(workflow_id, run_id, **_maybe_workspace(method))
+            extra = {"format": download_format.value} if download_format is not None else {}
+            resp = method(workflow_id, run_id, **_maybe_workspace(method), **extra)
         else:
             method = client.workflows.download_run_node
             resp = method(workflow_id, run_id, node_id, **_maybe_workspace(method))
@@ -866,7 +917,12 @@ def definition_schema(
 # === Shared helpers ======================================================================
 
 
-def _run_scoped_kwargs(script: Optional[str], source_language: Optional[str]) -> dict[str, str]:
+def _run_scoped_kwargs(
+    script: Optional[str],
+    source_language: Optional[str],
+    dictionary: Optional[DictionaryMode] = None,
+    dictionary_entries: Optional[str] = None,
+) -> dict[str, Any]:
     """Typed run-scoped overrides for ``runs.start`` / ``preview_run``, omitting what wasn't passed.
 
     ``workflows run`` and ``workflows preview-run`` share this so an estimate prices the exact
@@ -877,11 +933,64 @@ def _run_scoped_kwargs(script: Optional[str], source_language: Optional[str]) ->
     so passing only the keys the user supplied yields the same wire body without the explicit
     ``"source_language": null`` the old wrapped-model path would have serialized.
     """
-    return {
+    kwargs: dict[str, Any] = {
         key: value
         for key, value in (("script_text", script), ("source_language", source_language))
         if value is not None
     }
+    selection = _dictionary_selection(dictionary, dictionary_entries)
+    if selection is not None:
+        kwargs["dictionary"] = selection
+    return kwargs
+
+
+def _dictionary_selection(choice: Optional[DictionaryMode], entries: Optional[str]) -> Any:
+    """Build the run's dictionary selection, or ``None`` to keep the workflow's saved settings.
+
+    The server answers 422 for ids without ``selected`` and for ``selected`` without ids; both
+    are caught here so the mistake costs a usage error rather than a round trip.
+    """
+    mode = choice.value if choice is not None else None
+    entry_ids = [piece.strip() for piece in entries.split(",") if piece.strip()] if entries is not None else None
+    if entry_ids is not None and not entry_ids:
+        raise typer.BadParameter("--dictionary-entries must name at least one entry id.")
+    if entry_ids is not None and mode is None:
+        mode = "selected"
+    if mode is None:
+        return None
+    if mode == "selected" and not entry_ids:
+        raise typer.BadParameter("--dictionary selected requires --dictionary-entries.")
+    if mode != "selected" and entry_ids:
+        raise typer.BadParameter(f"--dictionary-entries only applies with --dictionary selected, not {mode}.")
+
+    from onepin.types import RunDictionarySelectionIn
+
+    return RunDictionarySelectionIn(mode=mode, entry_ids=entry_ids)
+
+
+def _parse_outcome_rates(raw: Optional[str]) -> Optional[dict[str, Optional[float]]]:
+    """Parse ``--max-outcome-rates`` (inline JSON or ``@path``) into ``{node_type: rate}``."""
+    if raw is None:
+        return None
+    text = raw.strip()
+    if text.startswith("@"):
+        try:
+            text = Path(text[1:]).read_text(encoding="utf-8")
+        except OSError as exc:
+            raise typer.BadParameter(f"--max-outcome-rates: could not read {text[1:]}: {exc}") from exc
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise typer.BadParameter(f"--max-outcome-rates is not valid JSON: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise typer.BadParameter('--max-outcome-rates must be a JSON object, e.g. {"operator_generator": 0.5}.')
+    rates: dict[str, Optional[float]] = {}
+    for node_type, rate in payload.items():
+        # bool is an int subclass; `true` as a rate is a typo, not 1 credit.
+        if rate is not None and (isinstance(rate, bool) or not isinstance(rate, (int, float))):
+            raise typer.BadParameter(f"--max-outcome-rates: rate for {node_type!r} must be a number or null.")
+        rates[node_type] = None if rate is None else float(rate)
+    return rates
 
 
 def _maybe_workspace(method: Any) -> dict[str, Any]:
