@@ -328,6 +328,13 @@
           "type": "integer"
         },
         {
+          "default": null,
+          "flag": "--provider-voice-id",
+          "help": "Only the voice with this vendor voice id (at most one row), e.g. to read its emotion_options without paging the whole list.",
+          "required": false,
+          "type": "text"
+        },
+        {
           "default": false,
           "flag": "--json",
           "help": "Emit JSON instead of a table.",
@@ -902,6 +909,13 @@
       "options": [
         {
           "default": false,
+          "flag": "--if-unreferenced",
+          "help": "Keep the upload instead if a live workflow or an in-flight run still uses it.",
+          "required": false,
+          "type": "bool"
+        },
+        {
+          "default": false,
           "flag": "--json",
           "help": "Emit JSON instead of a table.",
           "required": false,
@@ -1093,7 +1107,7 @@
           "flag": "--category",
           "help": "Filter by delivery style (news, narration, podcast, ...).",
           "required": false,
-          "type": "choice[news,narration,story,podcast,conversational,social_media,educational,business]"
+          "type": "choice[news,narration,story,podcast,conversational,social_media,educational,business,customer_service,advertising]"
         },
         {
           "default": null,
@@ -1136,6 +1150,34 @@
           "help": "Scope the counts to a free-text voice search.",
           "required": false,
           "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--energy",
+          "help": "Filter by energy.",
+          "required": false,
+          "type": "choice[calm,moderate,energetic]"
+        },
+        {
+          "default": null,
+          "flag": "--control",
+          "help": "Only voices with a model that supports this control (emotion = has a non-neutral emotion).",
+          "required": false,
+          "type": "choice[speed,pitch,emotion]"
+        },
+        {
+          "default": null,
+          "flag": "--pace",
+          "help": "Filter by speaking pace relative to the locale's median voice (slow < 0.9 <= normal <= 1.1 < fast). Voices with no measured pace, including every workspace-owned voice, are excluded.",
+          "required": false,
+          "type": "choice[slow,normal,fast]"
+        },
+        {
+          "default": null,
+          "flag": "--min-naturalness",
+          "help": "Only voices rated at least this naturalness band (1-5) in a requested --language (any language when none is given). Unrated voices, including every workspace-owned voice, are excluded.",
+          "required": false,
+          "type": "integer"
         },
         {
           "default": false,
@@ -1219,7 +1261,7 @@
           "flag": "--category",
           "help": "Filter by delivery style (news, narration, podcast, ...).",
           "required": false,
-          "type": "choice[news,narration,story,podcast,conversational,social_media,educational,business]"
+          "type": "choice[news,narration,story,podcast,conversational,social_media,educational,business,customer_service,advertising]"
         },
         {
           "default": null,
@@ -1279,10 +1321,38 @@
         },
         {
           "default": null,
+          "flag": "--energy",
+          "help": "Filter by energy.",
+          "required": false,
+          "type": "choice[calm,moderate,energetic]"
+        },
+        {
+          "default": null,
+          "flag": "--control",
+          "help": "Only voices with a model that supports this control (emotion = has a non-neutral emotion).",
+          "required": false,
+          "type": "choice[speed,pitch,emotion]"
+        },
+        {
+          "default": null,
+          "flag": "--pace",
+          "help": "Filter by speaking pace relative to the locale's median voice (slow < 0.9 <= normal <= 1.1 < fast). Voices with no measured pace, including every workspace-owned voice, are excluded.",
+          "required": false,
+          "type": "choice[slow,normal,fast]"
+        },
+        {
+          "default": null,
+          "flag": "--min-naturalness",
+          "help": "Only voices rated at least this naturalness band (1-5) in a requested --language (any language when none is given). Unrated voices, including every workspace-owned voice, are excluded.",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "default": null,
           "flag": "--sort",
           "help": "Sort field. Ignored while --search is ranking by relevance.",
           "required": false,
-          "type": "choice[name,created_at,uses_count]"
+          "type": "choice[name,created_at,uses_count,naturalness]"
         },
         {
           "default": null,
@@ -1637,6 +1707,41 @@
           "type": "text"
         },
         {
+          "default": null,
+          "flag": "--created-after",
+          "help": "Only workflows created at or after this ISO 8601 datetime.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--created-before",
+          "help": "Only workflows created at or before this ISO 8601 datetime.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--created-by",
+          "help": "Only workflows created by these members. Comma-separated workspace member user ids (OR-matched).",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--touched-by",
+          "help": "Only workflows these members created OR ran. Comma-separated workspace member user ids (OR-matched).",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": false,
+          "flag": "--exclude-empty",
+          "help": "Hide untouched placeholder workflows (default name, no nodes, no chat, no runs).",
+          "required": false,
+          "type": "bool"
+        },
+        {
           "default": false,
           "flag": "--include-definition",
           "help": "Include each workflow's full definition graph (off by default: the graphs dominate the payload and the table does not render them).",
@@ -1695,6 +1800,20 @@
           "type": "text"
         },
         {
+          "default": null,
+          "flag": "--dictionary",
+          "help": "Which workspace dictionary entries this run may apply: all, none, or selected (with --dictionary-entries). Omit to use the workflow's saved settings.",
+          "required": false,
+          "type": "choice[all,none,selected]"
+        },
+        {
+          "default": null,
+          "flag": "--dictionary-entries",
+          "help": "Comma-separated dictionary entry ids to apply; implies --dictionary selected.",
+          "required": false,
+          "type": "text"
+        },
+        {
           "default": false,
           "flag": "--json",
           "help": "Emit JSON instead of text.",
@@ -1728,6 +1847,27 @@
           "default": null,
           "flag": "--source-language",
           "help": "BCP-47 language of --script (e.g. en-us); defaults to the saved language.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--dictionary",
+          "help": "Which workspace dictionary entries this run may apply: all, none, or selected (with --dictionary-entries). Omit to use the workflow's saved settings.",
+          "required": false,
+          "type": "choice[all,none,selected]"
+        },
+        {
+          "default": null,
+          "flag": "--dictionary-entries",
+          "help": "Comma-separated dictionary entry ids to apply; implies --dictionary selected.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--max-outcome-rates",
+          "help": "Refuse the run (409) if any per-unit rate is now higher than these: JSON {\"<node_type>\": <credits_per_unit>} inline or @path.json, typically the outcome_charges rates `preview-run` quoted. A ceiling only; it never lowers the charge.",
           "required": false,
           "type": "text"
         },
@@ -1902,6 +2042,13 @@
           "type": "text"
         },
         {
+          "default": null,
+          "flag": "--format",
+          "help": "zip (default): one audio file per line. single: the lines joined into one audio file per output (a bare WAV when the run has one output, else a ZIP of them). srt/vtt: subtitles timed to the joined audio.",
+          "required": false,
+          "type": "choice[zip,single,srt,vtt]"
+        },
+        {
           "default": false,
           "flag": "--force",
           "help": "Overwrite an existing file.",
@@ -2001,6 +2148,27 @@
           "default": null,
           "flag": "--search",
           "help": "Substring search.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--triggered-by",
+          "help": "Only runs started by these members. Comma-separated workspace member user ids (OR-matched).",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--created-after",
+          "help": "Only runs created at or after this ISO 8601 datetime.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--created-before",
+          "help": "Only runs created at or before this ISO 8601 datetime.",
           "required": false,
           "type": "text"
         },
@@ -2219,7 +2387,7 @@
           "flag": "--node-type",
           "help": "Filter by node type.",
           "required": false,
-          "type": "choice[source_script,operator_translator,operator_normalizer,operator_generator,operator_phoneme_injector,sink_preview,validator_error_rate,validator_naturalness,validator_noise,validator_pronunciation,operator_pronunciation_corrector]"
+          "type": "choice[source_script,source_audio,operator_translator,operator_normalizer,operator_generator,operator_phoneme_injector,sink_preview,validator_error_rate,validator_naturalness,validator_noise,validator_pronunciation,operator_pronunciation_corrector]"
         },
         {
           "default": null,
@@ -2421,6 +2589,13 @@
           "help": "Zero-based row offset for paging (>=0).",
           "required": false,
           "type": "integer"
+        },
+        {
+          "default": null,
+          "flag": "--category",
+          "help": "Only uploads of this category (applied before paging).",
+          "required": false,
+          "type": "choice[script,dictionary,audio,media]"
         },
         {
           "default": false,

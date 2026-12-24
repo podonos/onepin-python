@@ -270,6 +270,7 @@ class RawProvidersClient:
         *,
         offset: typing.Optional[int] = None,
         limit: typing.Optional[int] = None,
+        provider_voice_id: typing.Optional[str] = None,
         workspace_id: typing.Optional[str] = None,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> HttpResponse[ApiCountedListResponseCatalogVoiceOut]:
@@ -312,6 +313,9 @@ class RawProvidersClient:
         limit : typing.Optional[int]
             Page size (max 100).
 
+        provider_voice_id : typing.Optional[str]
+            Return only the voice with this provider voice id (at most one row). Use it to read one voice's `emotion_options` without paging through a model's whole voice list.
+
         workspace_id : typing.Optional[str]
 
         request_options : typing.Optional[RequestOptions]
@@ -328,6 +332,7 @@ class RawProvidersClient:
             params={
                 "offset": offset,
                 "limit": limit,
+                "provider_voice_id": provider_voice_id,
             },
             headers={
                 "X-Workspace-Id": str(workspace_id) if workspace_id is not None else None,
@@ -708,6 +713,7 @@ class AsyncRawProvidersClient:
         *,
         offset: typing.Optional[int] = None,
         limit: typing.Optional[int] = None,
+        provider_voice_id: typing.Optional[str] = None,
         workspace_id: typing.Optional[str] = None,
         request_options: typing.Optional[RequestOptions] = None,
     ) -> AsyncHttpResponse[ApiCountedListResponseCatalogVoiceOut]:
@@ -750,6 +756,9 @@ class AsyncRawProvidersClient:
         limit : typing.Optional[int]
             Page size (max 100).
 
+        provider_voice_id : typing.Optional[str]
+            Return only the voice with this provider voice id (at most one row). Use it to read one voice's `emotion_options` without paging through a model's whole voice list.
+
         workspace_id : typing.Optional[str]
 
         request_options : typing.Optional[RequestOptions]
@@ -766,6 +775,7 @@ class AsyncRawProvidersClient:
             params={
                 "offset": offset,
                 "limit": limit,
+                "provider_voice_id": provider_voice_id,
             },
             headers={
                 "X-Workspace-Id": str(workspace_id) if workspace_id is not None else None,

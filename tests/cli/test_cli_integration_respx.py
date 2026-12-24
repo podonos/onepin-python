@@ -35,6 +35,7 @@ class TestPagerMode:
                     "description": None,
                     "created_at": "2025-01-01T00:00:00Z",
                     "updated_at": "2025-01-01T00:00:00Z",
+                    "last_activity_at": "2025-01-01T00:00:00Z",
                     "runs_count": 2,
                     "last_run_at": None,
                     "last_run_status": "completed",
