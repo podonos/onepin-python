@@ -111,7 +111,18 @@ def _apply_transform(opt: Opt, value: Any) -> Any:
         return _provider_key_request(value)
     if transform == "json_file":
         return value  # handled separately (needs the target pydantic model)
+    if transform == "text_file":
+        return _read_text_arg(str(value))
     raise CliError("INTERNAL", f"Unknown transform {transform!r}")
+
+
+def _read_text_arg(value: str) -> str:
+    """Inline text, or the contents of ``@path`` -- the same convention as ``--definition``."""
+    if not value.startswith("@"):
+        return value
+    # FileNotFoundError / PermissionError / IsADirectoryError are mapped by api_errors().
+    with open(value[1:], encoding="utf-8") as handle:
+        return handle.read()
 
 
 def _parse_datetime(value: str) -> Any:
