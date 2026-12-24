@@ -78,7 +78,7 @@ jobs:
 
       - name: Mint GitHub App token
         id: app-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ secrets.PIPELINE_APP_ID }}
           private-key: ${{ secrets.PIPELINE_APP_PRIVATE_KEY }}
@@ -355,7 +355,7 @@ jobs:
       - name: Mint GitHub App token
         id: app-token
         if: steps.key.outputs.present == 'true'
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ secrets.PIPELINE_APP_ID }}
           private-key: ${{ secrets.PIPELINE_APP_PRIVATE_KEY }}
@@ -377,7 +377,7 @@ jobs:
 
       - name: Let Claude close the drift
         if: steps.key.outputs.present == 'true'
-        uses: anthropics/claude-code-action@v1.0.290
+        uses: anthropics/claude-code-action@v1.0.298
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         with:
