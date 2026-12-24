@@ -10,10 +10,12 @@ name: Regenerate SDK
 #     environment=dev  -> generation smoke-check only, NO PR
 #   workflow_dispatch  -> manual regen PR from a given spec-repo SHA (default: main HEAD)
 #
-# A guard failure never blocks the PR. `tests/build` runs on both paths and reports into the
-# PR as a comment; when the failure is SDK -> CLI drift, the `autofix` job hands it to an agent
-# that adds the missing flag on the PR branch. The merge is gated by ci.yml, not by this file.
-# `autofix` is skipped, with a notice, when CLAUDE_CODE_OAUTH_TOKEN is not configured.
+# A test failure never blocks the PR. The full suite runs on both paths and reports into the
+# PR as a comment; when the failure is the CLI lagging the SDK (a new parameter or method with
+# no CLI flag or command, a fixture the new models reject, a stale docs block), the `autofix`
+# job hands it to an agent that does the CLI work on the PR branch. The merge is gated by
+# ci.yml, not by this file. `autofix` is skipped, with a notice, when CLAUDE_CODE_OAUTH_TOKEN
+# is not configured.
 #
 # Requires a GitHub App (org secrets PIPELINE_APP_ID / PIPELINE_APP_PRIVATE_KEY) and the
 # repo secret SPEC_REPO (name of the backend repo). Fetches public-spec.yaml -- the
@@ -164,18 +166,17 @@ jobs:
             || { echo "::error::overlay shaping missing — client.workflows.runs.start not generated"; exit 1; }
           echo "CLI preserved + non-bare + shaped client confirmed."
 
-      - name: Build/CLI guard tests
+      - name: Test suite against the generated SDK
         id: guards
         # Runs on BOTH paths and fails neither. The regen PR is a proposal, not a release, so
-        # a guard failure is information *about* the proposal: it is posted onto the PR below,
-        # and handed to the autofix job when it is the mechanical kind. Blocking PR creation on
-        # it -- the shape this step used to have -- deleted the spec update entirely: no branch,
-        # no diff, nothing to fix forward from, just a red run.
+        # a failure is information *about* the proposal: it is posted onto the PR below, and
+        # handed to the autofix job when it is the mechanical kind. Blocking PR creation on it
+        # deleted the spec update entirely: no branch, no diff, nothing to fix forward from.
         #
-        # What gates the merge is ci.yml, which runs this same `tests/build` on the PR. That was
-        # the intent all along but not the behaviour: pytest's default `norecursedirs` carries
-        # the pattern `build`, so ci.yml silently never collected the directory, and the step
-        # here was the only place these ran. `pyproject.toml` drops that pattern now.
+        # The whole suite, not just `tests/build`: a regen breaks `tests/cli` too, most often
+        # when a generated model gains a required field and the canned responses there stop
+        # validating. With only `tests/build` here, the PR comment said "clean" while ci.yml --
+        # the actual merge gate, which runs everything -- went red, and nobody was handed the fix.
         #
         # The hard gate stays the shell guard above: a clobbered `_cli/` or a bare client is not
         # a proposal worth reviewing, it is a broken generation.
@@ -184,7 +185,7 @@ jobs:
           pip install uv
           uv sync --all-extras
           set +e
-          uv run pytest tests/build -q > guards.log 2>&1
+          uv run pytest -q > guards.log 2>&1
           status=$?
           set -e
           tail -60 guards.log
@@ -293,14 +294,14 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$FAILED" != "true" ]; then
-            printf '%s\n' "**Regen guards: clean.** \`tests/build\` passed against the freshly generated SDK." \
+            printf '%s\n' "**Regen tests: clean.** The full test suite passed against the freshly generated SDK." \
               "" "[run log]($RUN_URL)" > comment.md
           else
             {
-              printf '%s\n' "**Regen guards: failing.** \`tests/build\` is red against the freshly generated SDK:" ""
+              printf '%s\n' "**Regen tests: failing** against the freshly generated SDK:" ""
               printf '```\n%s\n```\n' "$SUMMARY"
               printf '%s\n' "" \
-                "This does not block the PR -- the diff is here to fix forward from. \`ci.yml\` runs the same suite as a required check, so the merge is gated on it being green." \
+                "This does not block the PR -- the diff is here to fix forward from. \`ci.yml\` runs the same suite as a required check, so the merge is gated on it being green. When the failures are the CLI lagging the SDK, the autofix job is picking them up now." \
                 "" "[run log]($RUN_URL)"
             } > comment.md
           fi
@@ -311,28 +312,32 @@ jobs:
         if: steps.vars.outputs.open_pr != 'true'
         run: |
           if [ "${{ steps.guards.outputs.failed }}" = "true" ]; then
-            echo "::warning::dev smoke-check: tests/build is red. No PR on this path, so there is nothing to fix forward from here — the prod regen PR is where this gets handled."
+            echo "::warning::dev smoke-check: the test suite is red. No PR on this path, so there is nothing to fix forward from here — the prod regen PR is where this gets handled."
           else
             echo "::notice::dev smoke-check passed — generation clean, CLI preserved. No PR (publish gated on prod)."
           fi
 
   autofix:
     # Close the SDK -> CLI half of the pipeline, which is the half that has no automation.
-    # BE -> SDK is automatic (the spec regenerates the client), so a new API parameter lands in
-    # the generated code with nobody in the loop; the hand-written CLI never follows, and the
-    # gap sat unnoticed for months at a time. The work to close it is mechanical and fully
-    # specified by the failing test -- add the flag, regenerate the docs, update the snapshot --
-    # so it is work an agent can do and a human can review in a diff.
+    # BE -> SDK is automatic (the spec regenerates the client), so a new API parameter or
+    # endpoint lands in the generated code with nobody in the loop; the hand-written CLI never
+    # follows, and the gap sat unnoticed for months at a time. The tests in tests/build name
+    # every such gap, and the work to close one is mechanical -- add the flag or the command,
+    # patch the fixtures, regenerate the docs and the snapshot -- so it is work an agent can do
+    # and a human can review in a diff.
     #
     # Deliberately NOT given the other failure classes. A generator defect (reference.md
     # documenting params the client does not accept) is unfixable in this repo: the file is
     # regenerated and not in `.fernignore`. And silencing a guard by allowlisting it is the one
     # move that must stay human -- an agent that can turn its own alarm off is how two weeks of
     # red guards reached main on green CI.
+    #
+    # The turn and time budgets are sized for a regen that adds a handful of endpoints; one that
+    # added ~17 parameters ran out of 40 turns before committing anything.
     needs: regenerate
     if: needs.regenerate.outputs.guards_failed == 'true' && needs.regenerate.outputs.pr_number != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: write
       pull-requests: write
@@ -394,55 +399,89 @@ jobs:
           allowed_bots: "onepin-pipeline-bot[bot]"
           claude_args: |
             --model claude-sonnet-5
-            --max-turns 40
+            --max-turns 150
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash"
           prompt: |
-            `tests/build` is failing on regen PR #${{ needs.regenerate.outputs.pr_number }},
+            The test suite is failing on regen PR #${{ needs.regenerate.outputs.pr_number }},
             which you have checked out. Read AGENTS.md first — it is authoritative here.
 
-            Run `uv sync --all-extras && uv run pytest tests/build -q` to see the failures.
-            Read them from that output, not from anything quoted to you.
+            Run `uv sync --all-extras && uv run pytest -q` to see the failures. Read them from
+            that output, not from anything quoted to you.
 
-            Fix EXACTLY ONE class of failure: SDK -> CLI drift, which is
-            `test_no_unexposed_sdk_params` or `test_no_unexposed_composite_sdk_params` reporting
-            that the generated client accepts a parameter no CLI flag reaches. The fix is to
-            expose it:
+            The regen brought new API surface into the generated SDK. Your job is to carry it
+            into the hand-written CLI. Fix these classes of failure, and only these:
 
-            1. Add an `Opt(...)` to the command's row in `src/onepin/_cli/_spec.py`, matching the
-               style and `transform=` of the neighbouring filters. For a composite, add the
-               option in `src/onepin/_cli/commands/composites.py` and the param to
-               `_COMPOSITE_CALLS` in the test.
-            2. The CLI surface changed, so regenerate the docs and the snapshot or two other
-               tests fail: `uv run python scripts/gen_cli_docs.py` and
-               `UPDATE_SNAPSHOT=1 uv run pytest tests/cli/test_cli_manifest.py`.
-            3. Add a test under `tests/cli/` that exercises the new flag. PRs are gated on 90%
-               diff coverage.
-            4. Verify before you finish: `uv run ruff check src/onepin/_cli tests`,
-               `uv run ruff format src/onepin/_cli tests`, `uv run mypy -p onepin._cli`,
-               `uv run pytest -q`. All must pass.
-            5. Commit to this branch with a `feat(cli):` subject describing the flag. Do not push —
-               the workflow pushes your commit for you once you finish. Work that you leave
-               uncommitted never reaches the PR.
+            A. A parameter no CLI flag reaches: `test_no_unexposed_sdk_params` or
+               `test_no_unexposed_composite_sdk_params`. Add an `Opt(...)` to the command's row
+               in `src/onepin/_cli/_spec.py`, matching the style and `transform=` of the
+               neighbouring options. For a composite, add the option in
+               `src/onepin/_cli/commands/composites.py` and the param to `_COMPOSITE_CALLS` in
+               the test.
+
+            B. An SDK method no CLI command reaches: `test_every_sdk_method_reaches_the_cli`.
+               Add a `Cmd(...)` row to `TABLE` in `_spec.py`, in the group that owns the
+               resource, modelled on an existing row of the same shape (paged list, single
+               object, destructive with `confirm=`). Name the command for what it does for a
+               user, not after the method. A method that takes a raw request body or a file
+               needs a composite in `composites.py` instead, wired in `commands/_registry.py`
+               (`voices similar-to-audio` is one), with its params in `_COMPOSITE_CALLS`.
+
+            C. A canned response the regenerated models reject: a pydantic `ValidationError`
+               from a fixture in `tests/cli/`, usually because a model gained a required field.
+               Add the field to the fixture with a realistic value. Change response payloads
+               only, never an assertion.
+
+            D. Derived files out of date: `test_readme_in_sync` or `test_cli_manifest`, after A
+               or B or because a generated enum gained values. Regenerate them with
+               `uv run python scripts/gen_cli_docs.py` and
+               `UPDATE_SNAPSHOT=1 uv run pytest tests/cli/test_cli_manifest.py`. Never
+               hand-edit either file.
+
+            Every flag or command you add needs a test under `tests/cli/` that runs it and
+            checks what reaches the SDK. For a table row, a case in `_CASES` in
+            `tests/cli/test_cli_sdk_coverage.py` is enough. PRs are gated on 90% diff coverage.
+
+            Verify: `uv run ruff check src/onepin/_cli tests`,
+            `uv run ruff format src/onepin/_cli tests`, `uv run mypy -p onepin._cli`,
+            `uv run pytest -q`. All must pass, apart from failures outside A-D that you are
+            leaving for a human.
+
+            Commit as you go, with `feat(cli):` subjects naming what you added: once a class
+            is fixed and its tests pass, commit it before starting the next. Your turns are
+            limited, and work left uncommitted when they run out never reaches the PR. Do not
+            push; the workflow pushes your commits after you stop.
+
+            Finish with one PR comment, via `gh pr comment`, listing what you added and
+            everything you left for a human, with the reason for each.
 
             Never do any of the following. Each one hides the problem instead of fixing it, and
             a human has to make the call:
-            - Adding an entry to `_INTENTIONALLY_UNEXPOSED`, `_COMPOSITE_UNEXPOSED` or
-              `_REFERENCE_DEFECTS`. Deciding NOT to expose something is a product decision.
-            - Weakening, skipping, deleting or `xfail`-ing any test.
+            - Adding an entry to `_INTENTIONALLY_UNEXPOSED`, `_INTENTIONALLY_UNCOVERED`,
+              `_COMPOSITE_UNEXPOSED` or `_REFERENCE_DEFECTS`. Deciding NOT to expose something
+              is a product decision. If you think a new method or parameter does not belong in
+              the CLI (it duplicates an existing command, it only makes sense in a browser, it
+              is marked deprecated), leave it uncovered, finish the rest, and make the case in
+              your PR comment.
+            - Weakening, skipping, deleting or `xfail`-ing any test, or changing an assertion
+              to fit new output.
             - Editing anything under `src/onepin/` outside `_cli/`, including `reference.md`.
               It is Fern-generated and your edit is lost on the next regen.
+            - Importing `onepin.client`, `onepin.workflows` or anything that imports them from a
+              module the CLI loads at startup. `tests/build/test_fast_startup.py` says why;
+              `onepin.<resource>.types` modules are fine.
 
-            If the failures are NOT drift — a `test_reference_params_match_signature` mismatch, a
-            renamed or dropped SDK method, anything else — do not attempt a fix. Post a PR
-            comment with `gh pr comment` explaining what the failure is and why it needs a human,
-            and stop.
+            Failures outside A-D are not yours to fix: `test_reference_params_match_signature`,
+            `test_uncovered_allowlist_has_no_stale_entries`, a renamed or dropped SDK method,
+            anything else. Name each in your PR comment, say why it needs a human, and leave it.
 
-            One more thing to raise rather than decide: if the parameter you exposed is a filter
-            whose absence changes what the response MEANS, an API older than the parameter
-            ignores it and answers 200 with an ungated result, so nothing errors and the rows
-            silently describe something else. AGENTS.md calls this out; `--buildable` needed a
-            `Cmd(gate=)` handler in `_gates.py` for it. Say in your PR comment whether you think
-            this parameter needs one, and ask for a human decision — do not add a gate yourself.
+            Two things to raise rather than decide, in the same comment:
+            - A filter whose absence changes what the response MEANS. An API older than the
+              parameter ignores it and answers 200 with an ungated result, so nothing errors
+              and the rows silently describe something else. AGENTS.md calls this out;
+              `--buildable` needed a `Cmd(gate=)` handler in `_gates.py` for it. Say whether a
+              parameter you exposed needs one. Do not add a gate yourself.
+            - A new command that deletes data or spends credits. Say which ones, and how you
+              guarded them (`confirm=`, a required ceiling such as `--max-credits`).
 
       - name: Push the agent's commit
         # The agent works in this runner's checkout, so nothing it did reaches the PR until this
@@ -452,7 +491,12 @@ jobs:
         #
         # Pushing as the App (not GITHUB_TOKEN) is what makes ci.yml re-run on the new commit --
         # the merge gate is ci.yml, so a push that triggers nothing leaves the PR red either way.
-        if: steps.key.outputs.present == 'true'
+        #
+        # `!cancelled()` because the agent step fails when it runs out of turns, and the commits
+        # it made before that are finished work: dropping them restarts a big regen from zero.
+        # They get no less scrutiny for it -- ci.yml and a reviewer still stand between them and
+        # main.
+        if: ${{ !cancelled() && steps.key.outputs.present == 'true' }}
         env:
           BRANCH: ${{ needs.regenerate.outputs.pr_branch }}
         run: |

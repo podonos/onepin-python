@@ -99,12 +99,27 @@ generated from the live command tree (the same source as `onepin schema`) and ke
 
 - `onepin account credits` — Show the account's credit balance and billing period.
 - `onepin account plan` — Show the plan limits governing the account.
+- `onepin account set-timezone <timezone>` — Set the IANA timezone Onepin uses to send you email at a sensible local hour.
 - `onepin account templates` — List templates created by the account.
 
 #### account notifications
 
 - `onepin account notifications set` — Update email notification preferences.
 - `onepin account notifications show` — Show email notification preferences.
+
+### dictionary
+
+- `onepin dictionary create` — Create a dictionary entry.
+- `onepin dictionary delete <entry_id>` — Delete a dictionary entry.
+- `onepin dictionary import` — Create many dictionary entries from a CSV or JSON file.
+- `onepin dictionary languages` — List the locales that have dictionary entries, with counts.
+- `onepin dictionary list` — List pronunciation dictionary entries.
+- `onepin dictionary preview` — Speak an IPA string and return a link to the audio (no credits).
+- `onepin dictionary recognize <upload_id>` — Read an uploaded recording of a word back as IPA candidates.
+- `onepin dictionary scan` — Find which dictionary entries a script mentions.
+- `onepin dictionary search <search>` — Search dictionary entries by word (case-insensitive substring).
+- `onepin dictionary suggest <word>` — Suggest IPA pronunciations for a word.
+- `onepin dictionary update <entry_id>` — Update a dictionary entry.
 
 ### login
 
@@ -157,6 +172,9 @@ generated from the live command tree (the same source as `onepin schema`) and ke
 - `onepin uploads confirm <upload_id>` — Confirm an upload and attach it to a workflow.
 - `onepin uploads create` — Upload a file via the presigned-S3 flow.
 - `onepin uploads delete <upload_id>` — Delete an upload.
+- `onepin uploads playback <upload_id>` — Get a short-lived link that plays an uploaded audio file.
+- `onepin uploads transcribe <upload_id>` — Turn what is said in a staged recording into script lines (spends credits).
+- `onepin uploads transcribe-estimate <upload_id>` — Show what transcribing a staged recording costs (nothing is charged).
 
 ### usage
 
@@ -166,12 +184,16 @@ generated from the live command tree (the same source as `onepin schema`) and ke
 
 ### voices
 
+- `onepin voices clip-from-media <upload_id>` — Cut the opening of an uploaded video's audio into a clip for `voices similar-to-audio`.
 - `onepin voices facets` — Show the voice filter values that exist and how many voices each one matches.
 - `onepin voices favorite <voice_id>` — Favorite a voice.
 - `onepin voices list` — List available voices.
+- `onepin voices measure-pace` — Measure how fast an audio clip is spoken.
+- `onepin voices recommend` — Recommend voices for a language: a ranked shortlist, not a catalog page.
 - `onepin voices sample <voice_ids>` — Fetch or play preview audio for one or more voices.
 - `onepin voices show <voice_id>` — Show a single voice.
 - `onepin voices similar <voice_id>` — List voices similar to a voice.
+- `onepin voices similar-to-audio` — Find the catalog voices that sound most like an audio clip.
 - `onepin voices unfavorite <voice_id>` — Unfavorite a voice.
 
 ### whoami
@@ -183,10 +205,14 @@ generated from the live command tree (the same source as `onepin schema`) and ke
 - `onepin workflows create` — Create a workflow.
 - `onepin workflows definition-schema` — Print the JSON Schema for a workflow definition.
 - `onepin workflows delete <workflow_id>` — Delete a workflow.
+- `onepin workflows dictionary-exclusions <workflow_id>` — Show which dictionary entries this workflow will NOT apply.
 - `onepin workflows duplicate <workflow_id>` — Duplicate a workflow.
+- `onepin workflows facets` — Show the member filter values for `workflows list` (creators and people involved), with counts.
 - `onepin workflows list` — List workflows in the workspace.
+- `onepin workflows markdown <workflow_id>` — Render a workflow as a markdown document.
 - `onepin workflows preview-run <workflow_id>` — Estimate cost of a run without executing.
 - `onepin workflows run <workflow_id>` — Start a workflow run, optionally watching to completion.
+- `onepin workflows set-dictionary-exclusions <workflow_id>` — Replace the dictionary entries this workflow refuses (takes effect on the next run).
 - `onepin workflows set-voice <workflow_id>` — Assign a voice to one locale of a workflow's generator.
 - `onepin workflows show <workflow_id>` — Show a single workflow.
 - `onepin workflows update <workflow_id>` — Update a workflow (partial patch).
@@ -196,14 +222,18 @@ generated from the live command tree (the same source as `onepin schema`) and ke
 #### workflows runs
 
 - `onepin workflows runs analysis <workflow_id> <run_id>` — Show delivery, quality and cost analysis for a run.
+- `onepin workflows runs audio-url <workflow_id> <run_id> <audio_id>` — Get a fresh playback URL for one audio output of a run.
 - `onepin workflows runs cancel <workflow_id> <run_id>` — Cancel a running run.
 - `onepin workflows runs data <workflow_id> <run_id>` — Show a run's output data.
 - `onepin workflows runs download <workflow_id> <run_id>` — Download a run's full export to a file.
 - `onepin workflows runs download-node <workflow_id> <run_id> <node_id>` — Download a single node's output to a file.
+- `onepin workflows runs facets <workflow_id>` — Show who triggered this workflow's runs, with counts (the ids `runs list --triggered-by` takes).
 - `onepin workflows runs list <workflow_id>` — List runs for a workflow.
 - `onepin workflows runs outputs <workflow_id> <run_id>` — Show one logical output per sink node in a run.
 - `onepin workflows runs overview <workflow_id> <run_id>` — Show a run's node overview.
 - `onepin workflows runs pause <workflow_id> <run_id>` — Pause an active run at the next safe checkpoint.
+- `onepin workflows runs redo-line <workflow_id> <run_id> <line_id>` — Regenerate one line of a completed run (spends credits; see redo-line-estimate).
+- `onepin workflows runs redo-line-estimate <workflow_id> <run_id> <line_id>` — Estimate the credits to regenerate one line of a completed run (no run is created).
 - `onepin workflows runs resume <workflow_id> <run_id>` — Resume a paused run from its last completed wave.
 - `onepin workflows runs show <workflow_id> <run_id>` — Show a single run.
 - `onepin workflows runs status <workflow_id> <run_id>` — Show a run's current status.
@@ -213,10 +243,14 @@ generated from the live command tree (the same source as `onepin schema`) and ke
 ### workspace
 
 - `onepin workspace create` — Create a workspace.
+- `onepin workspace credits <workspace_id>` — Show the credit balance governing a workspace.
 - `onepin workspace delete <workspace_id>` — Delete a workspace.
 - `onepin workspace list` — List workspaces.
+- `onepin workspace plan <workspace_id>` — Show the plan limits governing a workspace.
 - `onepin workspace settings <ws_id>` — Show a workspace's settings.
 - `onepin workspace show <workspace_id>` — Show a workspace.
+- `onepin workspace slug-available <slug>` — Check whether a workspace slug is available (admin only).
+- `onepin workspace subscription <workspace_id>` — Show the active subscription governing a workspace.
 - `onepin workspace update <workspace_id>` — Update a workspace.
 
 #### workspace members

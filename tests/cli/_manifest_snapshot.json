@@ -93,6 +93,29 @@
       ]
     },
     {
+      "args": [
+        {
+          "name": "timezone"
+        }
+      ],
+      "destructive": false,
+      "group": "account",
+      "name": "set-timezone",
+      "options": [
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "account",
+        "set-timezone"
+      ]
+    },
+    {
       "args": [],
       "destructive": false,
       "group": "account",
@@ -151,6 +174,431 @@
       "path": [
         "account",
         "templates"
+      ]
+    },
+    {
+      "args": [],
+      "destructive": false,
+      "group": "dictionary",
+      "name": "create",
+      "options": [
+        {
+          "default": null,
+          "flag": "--word",
+          "help": "The word or phrase as it appears in a script.",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--locale",
+          "help": "BCP-47 locale the entry applies to (e.g. ko-kr).",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--ipa",
+          "help": "Pronunciation in IPA, stored exactly as given. Get candidates with `dictionary suggest` and hear one with `dictionary preview` first.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--type",
+          "help": "Free-text category (e.g. brand, person, loanword).",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--description",
+          "help": "Human-readable note (context, source).",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "dictionary",
+        "create"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "entry_id"
+        }
+      ],
+      "destructive": true,
+      "group": "dictionary",
+      "name": "delete",
+      "options": [
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        },
+        {
+          "default": false,
+          "flag": "--yes",
+          "help": "Skip the confirmation prompt.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "dictionary",
+        "delete"
+      ]
+    },
+    {
+      "args": [],
+      "destructive": false,
+      "group": "dictionary",
+      "name": "import",
+      "options": [
+        {
+          "default": null,
+          "flag": "--file",
+          "help": "A .csv with a header row (word, locale, and optionally ipa, type, description), or a .json array of objects with those keys.",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of text.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "dictionary",
+        "import"
+      ]
+    },
+    {
+      "args": [],
+      "destructive": false,
+      "group": "dictionary",
+      "name": "languages",
+      "options": [
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "dictionary",
+        "languages"
+      ]
+    },
+    {
+      "args": [],
+      "destructive": false,
+      "group": "dictionary",
+      "name": "list",
+      "options": [
+        {
+          "default": 50,
+          "flag": "--limit",
+          "help": "Max rows to display (>=1).",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "default": null,
+          "flag": "--offset",
+          "help": "Zero-based row offset for paging (>=0).",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "default": null,
+          "flag": "--locale",
+          "help": "Filter by locale(s), comma-separated (e.g. en-us,ko-kr). Omit for every locale.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--type",
+          "help": "Filter by category(ies), comma-separated, matched exactly (e.g. brand,person).",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--sort",
+          "help": "Sort field.",
+          "required": false,
+          "type": "choice[uses_count,created_at,word]"
+        },
+        {
+          "default": null,
+          "flag": "--order",
+          "help": "Sort direction.",
+          "required": false,
+          "type": "choice[asc,desc]"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "dictionary",
+        "list"
+      ]
+    },
+    {
+      "args": [],
+      "destructive": false,
+      "group": "dictionary",
+      "name": "preview",
+      "options": [
+        {
+          "default": null,
+          "flag": "--ipa",
+          "help": "The IPA to speak.",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--locale",
+          "help": "BCP-47 locale; picks the engine and voice.",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "dictionary",
+        "preview"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "upload_id"
+        }
+      ],
+      "destructive": false,
+      "group": "dictionary",
+      "name": "recognize",
+      "options": [
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "dictionary",
+        "recognize"
+      ]
+    },
+    {
+      "args": [],
+      "destructive": false,
+      "group": "dictionary",
+      "name": "scan",
+      "options": [
+        {
+          "default": null,
+          "flag": "--script",
+          "help": "The script, inline or @path/to/script.txt.",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--locale",
+          "help": "BCP-47 locale to scan for; entries of its base language are considered too.",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "dictionary",
+        "scan"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "search"
+        }
+      ],
+      "destructive": false,
+      "group": "dictionary",
+      "name": "search",
+      "options": [
+        {
+          "default": 50,
+          "flag": "--limit",
+          "help": "Max rows to display (>=1).",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "default": null,
+          "flag": "--offset",
+          "help": "Zero-based row offset for paging (>=0).",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "default": null,
+          "flag": "--locale",
+          "help": "Filter by locale(s), comma-separated (e.g. en-us,ko-kr). Omit for every locale.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--sort",
+          "help": "Sort field.",
+          "required": false,
+          "type": "choice[uses_count,created_at,word]"
+        },
+        {
+          "default": null,
+          "flag": "--order",
+          "help": "Sort direction.",
+          "required": false,
+          "type": "choice[asc,desc]"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "dictionary",
+        "search"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "word"
+        }
+      ],
+      "destructive": false,
+      "group": "dictionary",
+      "name": "suggest",
+      "options": [
+        {
+          "default": null,
+          "flag": "--locale",
+          "help": "BCP-47 locale (e.g. ko-kr).",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "dictionary",
+        "suggest"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "entry_id"
+        }
+      ],
+      "destructive": false,
+      "group": "dictionary",
+      "name": "update",
+      "options": [
+        {
+          "default": null,
+          "flag": "--word",
+          "help": "The word or phrase as it appears in a script.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--locale",
+          "help": "BCP-47 locale the entry applies to (e.g. ko-kr).",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--ipa",
+          "help": "Pronunciation in IPA, stored exactly as given. Get candidates with `dictionary suggest` and hear one with `dictionary preview` first.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--type",
+          "help": "Free-text category (e.g. brand, person, loanword).",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--description",
+          "help": "Human-readable note (context, source).",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "dictionary",
+        "update"
       ]
     },
     {
@@ -935,6 +1383,89 @@
       ]
     },
     {
+      "args": [
+        {
+          "name": "upload_id"
+        }
+      ],
+      "destructive": false,
+      "group": "uploads",
+      "name": "playback",
+      "options": [
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "uploads",
+        "playback"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "upload_id"
+        }
+      ],
+      "destructive": false,
+      "group": "uploads",
+      "name": "transcribe",
+      "options": [
+        {
+          "default": null,
+          "flag": "--max-credits",
+          "help": "The most this may charge, typically the credits `transcribe-estimate` quoted. A recording that costs more is refused (409) and nothing is charged.",
+          "required": true,
+          "type": "integer"
+        },
+        {
+          "default": null,
+          "flag": "--language",
+          "help": "ISO 639-1 language of the recording (en, ko) when known; detected otherwise.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "uploads",
+        "transcribe"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "upload_id"
+        }
+      ],
+      "destructive": false,
+      "group": "uploads",
+      "name": "transcribe-estimate",
+      "options": [
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "uploads",
+        "transcribe-estimate"
+      ]
+    },
+    {
       "args": [],
       "destructive": false,
       "group": "usage",
@@ -1073,6 +1604,29 @@
       "path": [
         "usage",
         "summary"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "upload_id"
+        }
+      ],
+      "destructive": false,
+      "group": "voices",
+      "name": "clip-from-media",
+      "options": [
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "voices",
+        "clip-from-media"
       ]
     },
     {
@@ -1375,6 +1929,114 @@
       ]
     },
     {
+      "args": [],
+      "destructive": false,
+      "group": "voices",
+      "name": "measure-pace",
+      "options": [
+        {
+          "default": null,
+          "flag": "--file",
+          "help": "Audio clip: a few seconds of clear speech, 5 MB at most (MP3, M4A/AAC, OGG, FLAC, WAV, WebM, MP4). The format is read from the file itself, not its extension.",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of text.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "voices",
+        "measure-pace"
+      ]
+    },
+    {
+      "args": [],
+      "destructive": false,
+      "group": "voices",
+      "name": "recommend",
+      "options": [
+        {
+          "default": null,
+          "flag": "--language",
+          "help": "Locale the voices must speak (e.g. ko-kr).",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--limit",
+          "help": "How many to recommend (1-6).",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "default": null,
+          "flag": "--style",
+          "help": "How the voice should sound, in plain words (e.g. 'a calm professional woman'). Not a name.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--gender",
+          "help": "Filter by gender.",
+          "required": false,
+          "type": "choice[male,female,neutral]"
+        },
+        {
+          "default": null,
+          "flag": "--age",
+          "help": "Filter by age band.",
+          "required": false,
+          "type": "choice[young,middle_aged,old]"
+        },
+        {
+          "default": null,
+          "flag": "--provider",
+          "help": "Filter by provider(s), comma-separated.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--model",
+          "help": "Filter by TTS model(s), comma-separated.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--exclude",
+          "help": "Voice ids already offered, comma-separated, so the next slate skips them.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--offer-round",
+          "help": "Increment to draw a different slate of equally ranked voices.",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "voices",
+        "recommend"
+      ]
+    },
+    {
       "args": [
         {
           "name": "voice_ids"
@@ -1497,6 +2159,46 @@
       "path": [
         "voices",
         "similar"
+      ]
+    },
+    {
+      "args": [],
+      "destructive": false,
+      "group": "voices",
+      "name": "similar-to-audio",
+      "options": [
+        {
+          "default": null,
+          "flag": "--file",
+          "help": "Audio clip: a few seconds of clear speech, 5 MB at most (MP3, M4A/AAC, OGG, FLAC, WAV, WebM, MP4). The format is read from the file itself, not its extension.",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--limit",
+          "help": "How many voices to return (1-50).",
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "default": null,
+          "flag": "--language",
+          "help": "Only voices that speak these locale(s), comma-separated (e.g. en-us,ko-kr).",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "voices",
+        "similar-to-audio"
       ]
     },
     {
@@ -1629,6 +2331,29 @@
       ],
       "destructive": false,
       "group": "workflows",
+      "name": "dictionary-exclusions",
+      "options": [
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "workflows",
+        "dictionary-exclusions"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "workflow_id"
+        }
+      ],
+      "destructive": false,
+      "group": "workflows",
       "name": "duplicate",
       "options": [
         {
@@ -1649,6 +2374,95 @@
       "path": [
         "workflows",
         "duplicate"
+      ]
+    },
+    {
+      "args": [],
+      "destructive": false,
+      "group": "workflows",
+      "name": "facets",
+      "options": [
+        {
+          "default": null,
+          "flag": "--status",
+          "help": "Scope the counts to a workflow status.",
+          "required": false,
+          "type": "choice[draft,running,completed,failed,paused,cancelled,pending]"
+        },
+        {
+          "default": null,
+          "flag": "--search",
+          "help": "Scope the counts to a name search.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--has-failed-run",
+          "help": "Scope the counts by failure history.",
+          "required": false,
+          "type": "bool"
+        },
+        {
+          "default": null,
+          "flag": "--last-run-after",
+          "help": "Last run at or after (ISO 8601).",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--last-run-before",
+          "help": "Last run at or before (ISO 8601).",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--created-after",
+          "help": "Only workflows created at or after this ISO 8601 datetime.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--created-before",
+          "help": "Only workflows created at or before this ISO 8601 datetime.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--created-by",
+          "help": "Scope to workflows created by these members. Comma-separated workspace member user ids (OR-matched).",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--touched-by",
+          "help": "Scope to workflows these members created OR ran. Comma-separated workspace member user ids (OR-matched).",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": false,
+          "flag": "--exclude-empty",
+          "help": "Leave untouched placeholder workflows out of the counts.",
+          "required": false,
+          "type": "bool"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "workflows",
+        "facets"
       ]
     },
     {
@@ -1773,6 +2587,29 @@
       "path": [
         "workflows",
         "list"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "workflow_id"
+        }
+      ],
+      "destructive": false,
+      "group": "workflows",
+      "name": "markdown",
+      "options": [
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "workflows",
+        "markdown"
       ]
     },
     {
@@ -1923,6 +2760,36 @@
         "workflows",
         "runs",
         "analysis"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "workflow_id"
+        },
+        {
+          "name": "run_id"
+        },
+        {
+          "name": "audio_id"
+        }
+      ],
+      "destructive": false,
+      "group": "workflows",
+      "name": "audio-url",
+      "options": [
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "workflows",
+        "runs",
+        "audio-url"
       ]
     },
     {
@@ -2121,6 +2988,58 @@
       ],
       "destructive": false,
       "group": "workflows",
+      "name": "facets",
+      "options": [
+        {
+          "default": null,
+          "flag": "--status",
+          "help": "Scope the counts to a run status.",
+          "required": false,
+          "type": "choice[draft,running,completed,failed,paused,cancelled,pending]"
+        },
+        {
+          "default": null,
+          "flag": "--search",
+          "help": "Scope the counts to a search.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--created-after",
+          "help": "Only runs created at or after this ISO 8601 datetime.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "flag": "--created-before",
+          "help": "Only runs created at or before this ISO 8601 datetime.",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "workflows",
+        "runs",
+        "facets"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "workflow_id"
+        }
+      ],
+      "destructive": false,
+      "group": "workflows",
       "name": "list",
       "options": [
         {
@@ -2288,6 +3207,66 @@
         },
         {
           "name": "run_id"
+        },
+        {
+          "name": "line_id"
+        }
+      ],
+      "destructive": false,
+      "group": "workflows",
+      "name": "redo-line",
+      "options": [
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "workflows",
+        "runs",
+        "redo-line"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "workflow_id"
+        },
+        {
+          "name": "run_id"
+        },
+        {
+          "name": "line_id"
+        }
+      ],
+      "destructive": false,
+      "group": "workflows",
+      "name": "redo-line-estimate",
+      "options": [
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "workflows",
+        "runs",
+        "redo-line-estimate"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "workflow_id"
+        },
+        {
+          "name": "run_id"
         }
       ],
       "destructive": false,
@@ -2446,6 +3425,36 @@
         "workflows",
         "runs",
         "summary"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "workflow_id"
+        }
+      ],
+      "destructive": false,
+      "group": "workflows",
+      "name": "set-dictionary-exclusions",
+      "options": [
+        {
+          "default": null,
+          "flag": "--entries",
+          "help": "The complete set of entry ids to exclude, comma-separated. Pass \"\" to clear it.",
+          "required": true,
+          "type": "text"
+        },
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "workflows",
+        "set-dictionary-exclusions"
       ]
     },
     {
@@ -2674,6 +3683,29 @@
       "path": [
         "workspace",
         "create"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "workspace_id"
+        }
+      ],
+      "destructive": false,
+      "group": "workspace",
+      "name": "credits",
+      "options": [
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "workspace",
+        "credits"
       ]
     },
     {
@@ -2964,6 +3996,29 @@
     {
       "args": [
         {
+          "name": "workspace_id"
+        }
+      ],
+      "destructive": false,
+      "group": "workspace",
+      "name": "plan",
+      "options": [
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "workspace",
+        "plan"
+      ]
+    },
+    {
+      "args": [
+        {
           "name": "ws_id"
         }
       ],
@@ -3005,6 +4060,52 @@
       "path": [
         "workspace",
         "show"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "slug"
+        }
+      ],
+      "destructive": false,
+      "group": "workspace",
+      "name": "slug-available",
+      "options": [
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "workspace",
+        "slug-available"
+      ]
+    },
+    {
+      "args": [
+        {
+          "name": "workspace_id"
+        }
+      ],
+      "destructive": false,
+      "group": "workspace",
+      "name": "subscription",
+      "options": [
+        {
+          "default": false,
+          "flag": "--json",
+          "help": "Emit JSON instead of a table.",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "path": [
+        "workspace",
+        "subscription"
       ]
     },
     {
