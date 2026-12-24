@@ -48,6 +48,7 @@ def _workflow_item():
         description=None,
         created_at=NOW,
         updated_at=NOW,
+        last_activity_at=NOW,
         runs_count=2,
         last_run_at=None,
         last_run_status="completed",

@@ -15,7 +15,18 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional, get_args
 
-from onepin.types import NodeType, TemplateCategory, VoiceAccent, VoiceAge, VoiceCategory, VoiceGender
+from onepin.types import (
+    NodeType,
+    TemplateCategory,
+    VoiceAccent,
+    VoiceAge,
+    VoiceCategory,
+    VoiceControl,
+    VoiceEnergy,
+    VoiceGender,
+    VoicePaceBand,
+)
+from onepin.uploads.types import UploadRequestCategory
 from onepin.users.types import ListMyTemplatesApiV1UsersMeTemplatesGetRequestSort
 from onepin.voices.types import (
     ListVoicesRequestOrderItem,
@@ -173,6 +184,61 @@ _NODE_TYPES: tuple[str, ...] = _literals(NodeType)
 _TEMPLATE_CATEGORIES: tuple[str, ...] = _literals(TemplateCategory)
 
 # Column presets keyed by output model.
+# Member filters take the ids as one comma-separated string because that is the SDK keyword's
+# type; splitting here would hand the SDK a list it does not accept.
+_MEMBER_IDS_HELP = "Comma-separated workspace member user ids (OR-matched)."
+
+
+def _created_window(noun: str) -> list[Opt]:
+    return [
+        Opt(
+            "--created-after",
+            "datetime",
+            None,
+            transform="datetime",
+            help=f"Only {noun} created at or after this ISO 8601 datetime.",
+        ),
+        Opt(
+            "--created-before",
+            "datetime",
+            None,
+            transform="datetime",
+            help=f"Only {noun} created at or before this ISO 8601 datetime.",
+        ),
+    ]
+
+
+def _voice_profile_opts() -> list[Opt]:
+    """Filters over the measured/AI voice profile, shared by `voices list` and `voices facets`."""
+    return [
+        Opt("--energy", _literals(VoiceEnergy), None, transform="wrap_list", help="Filter by energy."),
+        Opt(
+            "--control",
+            _literals(VoiceControl),
+            None,
+            transform="wrap_list",
+            help="Only voices with a model that supports this control (emotion = has a non-neutral emotion).",
+        ),
+        Opt(
+            "--pace",
+            _literals(VoicePaceBand),
+            None,
+            transform="wrap_list",
+            help="Filter by speaking pace relative to the locale's median voice "
+            "(slow < 0.9 <= normal <= 1.1 < fast). Voices with no measured pace, including "
+            "every workspace-owned voice, are excluded.",
+        ),
+        Opt(
+            "--min-naturalness",
+            "int",
+            None,
+            help="Only voices rated at least this naturalness band (1-5) in a requested --language "
+            "(any language when none is given). Unrated voices, including every workspace-owned "
+            "voice, are excluded.",
+        ),
+    ]
+
+
 _COLS_WORKFLOW = ["id", "name", "runs_count", "last_run_status", "updated_at"]
 _COLS_VOICE = ["id", "name", "provider", "gender", "category"]
 _COLS_TEMPLATE = ["id", "name", "category", "is_favorite", "uses_count"]
@@ -217,6 +283,20 @@ TABLE: list[Cmd] = [
                 None,
                 transform="datetime",
                 help="Only workflows whose last run was at or before this ISO 8601 datetime.",
+            ),
+            *_created_window("workflows"),
+            Opt("--created-by", "str", None, help=f"Only workflows created by these members. {_MEMBER_IDS_HELP}"),
+            Opt(
+                "--touched-by",
+                "str",
+                None,
+                help=f"Only workflows these members created OR ran. {_MEMBER_IDS_HELP}",
+            ),
+            Opt(
+                "--exclude-empty",
+                "bool",
+                False,
+                help="Hide untouched placeholder workflows (default name, no nodes, no chat, no runs).",
             ),
             Opt(
                 "--include-definition",
@@ -302,7 +382,18 @@ TABLE: list[Cmd] = [
         "workflows.list_workflow_uploads",
         "List a workflow's uploads.",
         args=[("workflow_id", "Workflow UUID.")],
-        options=_list_opts(_OFFSET),
+        options=_list_opts(
+            _OFFSET,
+            Opt(
+                # The endpoint's own alias lives under `onepin.workflows`, which the CLI must not
+                # import at startup (tests/build/test_fast_startup.py). The upload enum is the
+                # same set; test_sdk_contract asserts they stay equal.
+                "--category",
+                _literals(UploadRequestCategory),
+                None,
+                help="Only uploads of this category (applied before paging).",
+            ),
+        ),
         unwrap="pager",
         columns=_COLS_UPLOAD,
     ),
@@ -318,6 +409,8 @@ TABLE: list[Cmd] = [
             _OFFSET,
             Opt("--status", _RUN_STATUS, None, help="Filter by run status."),
             Opt("--search", "str", None, help="Substring search."),
+            Opt("--triggered-by", "str", None, help=f"Only runs started by these members. {_MEMBER_IDS_HELP}"),
+            *_created_window("runs"),
             Opt("--sort", ("created_at", "started_at", "completed_at", "status"), None, help="Sort field."),
             Opt("--order", ("asc", "desc"), None, help="Sort direction."),
         ),
@@ -647,6 +740,7 @@ TABLE: list[Cmd] = [
                     "vendor. Ranking is skipped, so --sort/--order apply as on a plain browse."
                 ),
             ),
+            *_voice_profile_opts(),
             Opt(
                 "--sort",
                 _literals(ListVoicesRequestSortItem),
@@ -724,6 +818,7 @@ TABLE: list[Cmd] = [
                 help="Filter by language code(s), comma-separated (e.g. en-us,ko-kr).",
             ),
             Opt("--search", "str", None, help="Scope the counts to a free-text voice search."),
+            *_voice_profile_opts(),
             _JSON,
         ],
         unwrap="data",
@@ -799,7 +894,15 @@ TABLE: list[Cmd] = [
         "uploads.delete",
         "Delete an upload.",
         args=[("upload_id", "Upload UUID.")],
-        options=[_JSON],
+        options=[
+            Opt(
+                "--if-unreferenced",
+                "bool",
+                False,
+                help="Keep the upload instead if a live workflow or an in-flight run still uses it.",
+            ),
+            _JSON,
+        ],
         unwrap="action",
         success_msg="Deleted upload {upload_id}.",
         destructive=True,
@@ -1109,7 +1212,16 @@ TABLE: list[Cmd] = [
         "List platform voices for a provider model.",
         subgroup="models",
         args=[("provider", "Provider identifier."), ("model", "Model identifier.")],
-        options=_list_opts(_OFFSET),
+        options=_list_opts(
+            _OFFSET,
+            Opt(
+                "--provider-voice-id",
+                "str",
+                None,
+                help="Only the voice with this vendor voice id (at most one row), e.g. to read its "
+                "emotion_options without paging the whole list.",
+            ),
+        ),
         unwrap="pager",
         columns=["id", "name", "gender", "age", "accent"],
     ),
