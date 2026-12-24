@@ -862,8 +862,11 @@ class RawVoicesClient:
         **The video is read once and deleted**, upload row and stored file alike, whether the
         extraction worked or was refused, so the same `upload_id` cannot be sent twice (as with
         any deleted upload, storage keeps the deleted bytes recoverable for its version-retention
-        window). Nothing else is stored and there is no charge. Takes a dashboard session or an
-        API key with `voices:read`, like `/similar-by-audio`, and is rate limited per user like it.
+        window). One answer keeps it: 400, the file has not been PUT yet, so PUT it and send the
+        same id again. A 504 deletes it like any other refusal; upload the video again to retry.
+        Nothing else is stored and there is no charge.
+        Takes a dashboard session or an API key with `voices:read`, like `/similar-by-audio`, and
+        is rate limited per user like it.
 
         Parameters
         ----------
@@ -2154,8 +2157,11 @@ class AsyncRawVoicesClient:
         **The video is read once and deleted**, upload row and stored file alike, whether the
         extraction worked or was refused, so the same `upload_id` cannot be sent twice (as with
         any deleted upload, storage keeps the deleted bytes recoverable for its version-retention
-        window). Nothing else is stored and there is no charge. Takes a dashboard session or an
-        API key with `voices:read`, like `/similar-by-audio`, and is rate limited per user like it.
+        window). One answer keeps it: 400, the file has not been PUT yet, so PUT it and send the
+        same id again. A 504 deletes it like any other refusal; upload the video again to retry.
+        Nothing else is stored and there is no charge.
+        Takes a dashboard session or an API key with `voices:read`, like `/similar-by-audio`, and
+        is rate limited per user like it.
 
         Parameters
         ----------

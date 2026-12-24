@@ -2315,7 +2315,8 @@ make a template available in the public gallery, an admin must mark it public
 via the admin API. To create a runnable workflow from an existing template,
 use `POST /templates/{id}/clone` instead.
 
-Requires workspace `editor` role or higher.
+Requires workspace `editor` role or higher. A signed-in person: a Clerk session, or the
+MCP connector's OAuth token (`save_workflow_as_template`); not an API key.
 </dd>
 </dl>
 </dd>
@@ -2950,7 +2951,8 @@ be favorited.
 Returns 404 when the template does not exist or is not visible to the caller.
 Calling this endpoint on an already-favorited template is idempotent (returns
 200 with the template). Use `DELETE /templates/{id}/favorite` to remove.
-Does not require `X-Workspace-Id`.
+Does not require `X-Workspace-Id`. A signed-in person: a Clerk session, or the MCP
+connector's OAuth token (`favorite_template`); not an API key.
 </dd>
 </dl>
 </dd>
@@ -3027,6 +3029,7 @@ Remove a template from the current user's favorites.
 
 Idempotent and non-enumerating: returns an empty success response whether
 or not the favorite or the template exists. Does not require `X-Workspace-Id`.
+A signed-in person, as for adding one.
 </dd>
 </dl>
 </dd>
@@ -4075,8 +4078,11 @@ recording (415), no sound in it or under a second of it (422), taking too long t
 **The video is read once and deleted**, upload row and stored file alike, whether the
 extraction worked or was refused, so the same `upload_id` cannot be sent twice (as with
 any deleted upload, storage keeps the deleted bytes recoverable for its version-retention
-window). Nothing else is stored and there is no charge. Takes a dashboard session or an
-API key with `voices:read`, like `/similar-by-audio`, and is rate limited per user like it.
+window). One answer keeps it: 400, the file has not been PUT yet, so PUT it and send the
+same id again. A 504 deletes it like any other refusal; upload the video again to retry.
+Nothing else is stored and there is no charge.
+Takes a dashboard session or an API key with `voices:read`, like `/similar-by-audio`, and
+is rate limited per user like it.
 </dd>
 </dl>
 </dd>
@@ -7831,6 +7837,10 @@ workspace members or platform starter templates are not included — use
 `GET /api/v1/templates` for the full gallery. Supports offset-based
 pagination via `offset` / `limit`. Combine `category`, `search`, and
 `favorites_only` to narrow results; multiple `category` values are OR'd.
+
+A signed-in person: a Clerk session, or the MCP connector's OAuth token
+(`list_templates`); not an API key. A template saved through the connector is
+private, so the gallery never lists it and this is the only list that does.
 </dd>
 </dl>
 </dd>
@@ -9581,10 +9591,11 @@ immutable `definition_snapshot` and speaks one line of it. A workflow edited aft
 — the normal case when one line needs redoing — makes their numbers disagree with what is
 actually charged.
 
-Read-only: no run row, no credit hold, no charge. Like every estimate, the figure is a
-ceiling (it prices the full graph for that line, including the upstream nodes a redo
-carries over rather than re-runs) and the balance fields are redacted unless the caller is
-the account that would be billed.
+Read-only: no run row, no credit hold, no charge. It prices only what the redo runs: the
+line's own generator and the nodes after it, in that line's language. The script, the
+translation and the workflow's other languages are carried over from the run and cost
+nothing. Like every estimate the figure is a ceiling, and the balance fields are redacted
+unless the caller is the account that would be billed.
 
 * 404 — unknown workflow, unknown run, a run in another workspace, or a `line_id` that
   does not appear in the run at all (`details[].reason = line_not_found_in_run`).

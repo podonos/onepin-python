@@ -128,7 +128,8 @@ class TemplatesClient:
         via the admin API. To create a runnable workflow from an existing template,
         use `POST /templates/{id}/clone` instead.
 
-        Requires workspace `editor` role or higher.
+        Requires workspace `editor` role or higher. A signed-in person: a Clerk session, or the
+        MCP connector's OAuth token (`save_workflow_as_template`); not an API key.
 
         Parameters
         ----------
@@ -489,7 +490,8 @@ class TemplatesClient:
         Returns 404 when the template does not exist or is not visible to the caller.
         Calling this endpoint on an already-favorited template is idempotent (returns
         200 with the template). Use `DELETE /templates/{id}/favorite` to remove.
-        Does not require `X-Workspace-Id`.
+        Does not require `X-Workspace-Id`. A signed-in person: a Clerk session, or the MCP
+        connector's OAuth token (`favorite_template`); not an API key.
 
         Parameters
         ----------
@@ -526,6 +528,7 @@ class TemplatesClient:
 
         Idempotent and non-enumerating: returns an empty success response whether
         or not the favorite or the template exists. Does not require `X-Workspace-Id`.
+        A signed-in person, as for adding one.
 
         Parameters
         ----------
@@ -673,7 +676,8 @@ class AsyncTemplatesClient:
         via the admin API. To create a runnable workflow from an existing template,
         use `POST /templates/{id}/clone` instead.
 
-        Requires workspace `editor` role or higher.
+        Requires workspace `editor` role or higher. A signed-in person: a Clerk session, or the
+        MCP connector's OAuth token (`save_workflow_as_template`); not an API key.
 
         Parameters
         ----------
@@ -1082,7 +1086,8 @@ class AsyncTemplatesClient:
         Returns 404 when the template does not exist or is not visible to the caller.
         Calling this endpoint on an already-favorited template is idempotent (returns
         200 with the template). Use `DELETE /templates/{id}/favorite` to remove.
-        Does not require `X-Workspace-Id`.
+        Does not require `X-Workspace-Id`. A signed-in person: a Clerk session, or the MCP
+        connector's OAuth token (`favorite_template`); not an API key.
 
         Parameters
         ----------
@@ -1127,6 +1132,7 @@ class AsyncTemplatesClient:
 
         Idempotent and non-enumerating: returns an empty success response whether
         or not the favorite or the template exists. Does not require `X-Workspace-Id`.
+        A signed-in person, as for adding one.
 
         Parameters
         ----------

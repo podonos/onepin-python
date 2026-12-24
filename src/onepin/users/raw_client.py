@@ -364,6 +364,10 @@ class RawUsersClient:
         pagination via `offset` / `limit`. Combine `category`, `search`, and
         `favorites_only` to narrow results; multiple `category` values are OR'd.
 
+        A signed-in person: a Clerk session, or the MCP connector's OAuth token
+        (`list_templates`); not an API key. A template saved through the connector is
+        private, so the gallery never lists it and this is the only list that does.
+
         Parameters
         ----------
         category : typing.Optional[typing.Sequence[TemplateCategory]]
@@ -778,6 +782,10 @@ class AsyncRawUsersClient:
         `GET /api/v1/templates` for the full gallery. Supports offset-based
         pagination via `offset` / `limit`. Combine `category`, `search`, and
         `favorites_only` to narrow results; multiple `category` values are OR'd.
+
+        A signed-in person: a Clerk session, or the MCP connector's OAuth token
+        (`list_templates`); not an API key. A template saved through the connector is
+        private, so the gallery never lists it and this is the only list that does.
 
         Parameters
         ----------
