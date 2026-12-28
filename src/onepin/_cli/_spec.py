@@ -26,6 +26,12 @@ from onepin.types import (
     VoiceGender,
     VoicePaceBand,
 )
+from onepin.dictionary.types import (
+    ListDictionaryEntriesApiV1DictionaryGetRequestOrder,
+    ListDictionaryEntriesApiV1DictionaryGetRequestSort,
+    SearchDictionaryEntriesApiV1DictionarySearchGetRequestOrder,
+    SearchDictionaryEntriesApiV1DictionarySearchGetRequestSort,
+)
 from onepin.uploads.types import UploadRequestCategory
 from onepin.users.types import ListMyTemplatesApiV1UsersMeTemplatesGetRequestSort
 from onepin.voices.types import (
@@ -52,7 +58,8 @@ class Opt:
             needs. Pair that default with a ``--x/--no-x`` flag so the off side is reachable.
         dest: SDK keyword the value is forwarded as (defaults to the flag name de-dashed).
         transform: Optional value transform applied before forwarding. One of
-            ``"wrap_list"``, ``"comma_list"``, ``"datetime"``, ``"provider_key_request"``.
+            ``"wrap_list"``, ``"comma_list"``, ``"datetime"``, ``"provider_key_request"``, ``"json_file"``,
+            ``"text_file"`` (inline text or ``@path``).
         help: Help text shown in ``--help`` and the JSON manifest.
         required: Whether Typer should require the flag.
         multiple: Whether the flag may be repeated (``list`` of values).
@@ -236,6 +243,33 @@ def _voice_profile_opts() -> list[Opt]:
             "(any language when none is given). Unrated voices, including every workspace-owned "
             "voice, are excluded.",
         ),
+    ]
+
+
+_COLS_DICTIONARY = ["id", "word", "locale", "ipa", "type"]
+_DICTIONARY_LOCALES = Opt(
+    "--locale",
+    "str",
+    None,
+    transform="comma_list",
+    help="Filter by locale(s), comma-separated (e.g. en-us,ko-kr). Omit for every locale.",
+)
+
+
+def _dictionary_entry_opts(*, creating: bool) -> list[Opt]:
+    return [
+        Opt("--word", "str", None, required=creating, help="The word or phrase as it appears in a script."),
+        Opt("--locale", "str", None, required=creating, help="BCP-47 locale the entry applies to (e.g. ko-kr)."),
+        Opt(
+            "--ipa",
+            "str",
+            None,
+            help="Pronunciation in IPA, stored exactly as given. Get candidates with `dictionary suggest` "
+            "and hear one with `dictionary preview` first.",
+        ),
+        Opt("--type", "str", None, help="Free-text category (e.g. brand, person, loanword)."),
+        Opt("--description", "str", None, help="Human-readable note (context, source)."),
+        _JSON,
     ]
 
 
@@ -1368,6 +1402,397 @@ TABLE: list[Cmd] = [
             ),
             _JSON,
         ],
+        unwrap="data",
+    ),
+    # --- dictionary ------------------------------------------------------------------------
+    Cmd(
+        "dictionary",
+        "list",
+        "dictionary.list_dictionary_entries",
+        "List pronunciation dictionary entries.",
+        options=_list_opts(
+            _OFFSET,
+            _DICTIONARY_LOCALES,
+            Opt(
+                "--type",
+                "str",
+                None,
+                transform="comma_list",
+                help="Filter by category(ies), comma-separated, matched exactly (e.g. brand,person).",
+            ),
+            Opt("--sort", _literals(ListDictionaryEntriesApiV1DictionaryGetRequestSort), None, help="Sort field."),
+            Opt(
+                "--order", _literals(ListDictionaryEntriesApiV1DictionaryGetRequestOrder), None, help="Sort direction."
+            ),
+        ),
+        unwrap="pager",
+        columns=_COLS_DICTIONARY,
+    ),
+    Cmd(
+        "dictionary",
+        "search",
+        "dictionary.search_dictionary_entries",
+        "Search dictionary entries by word (case-insensitive substring).",
+        args=[("search", "Substring to match against the word.")],
+        options=_list_opts(
+            _OFFSET,
+            _DICTIONARY_LOCALES,
+            Opt(
+                "--sort",
+                _literals(SearchDictionaryEntriesApiV1DictionarySearchGetRequestSort),
+                None,
+                help="Sort field.",
+            ),
+            Opt(
+                "--order",
+                _literals(SearchDictionaryEntriesApiV1DictionarySearchGetRequestOrder),
+                None,
+                help="Sort direction.",
+            ),
+        ),
+        unwrap="pager",
+        columns=_COLS_DICTIONARY,
+    ),
+    Cmd(
+        "dictionary",
+        "languages",
+        "dictionary.list_dictionary_languages",
+        "List the locales that have dictionary entries, with counts.",
+        options=[_JSON],
+        unwrap="list",
+    ),
+    Cmd(
+        "dictionary",
+        "create",
+        "dictionary.create_dictionary_entry",
+        "Create a dictionary entry.",
+        options=_dictionary_entry_opts(creating=True),
+        unwrap="data",
+        success_msg="Created dictionary entry {id}.",
+    ),
+    Cmd(
+        "dictionary",
+        "update",
+        "dictionary.update_dictionary_entry",
+        "Update a dictionary entry.",
+        args=[("entry_id", "Dictionary entry UUID.")],
+        options=_dictionary_entry_opts(creating=False),
+        unwrap="data",
+        success_msg="Updated dictionary entry {id}.",
+    ),
+    Cmd(
+        "dictionary",
+        "delete",
+        "dictionary.delete_dictionary_entry",
+        "Delete a dictionary entry.",
+        args=[("entry_id", "Dictionary entry UUID.")],
+        options=[_JSON],
+        unwrap="action",
+        success_msg="Deleted dictionary entry {entry_id}.",
+        destructive=True,
+    ),
+    Cmd(
+        "dictionary",
+        "suggest",
+        "dictionary.suggest_pronunciations",
+        "Suggest IPA pronunciations for a word. Nothing is saved.",
+        args=[("word", "The word to pronounce.")],
+        options=[Opt("--locale", "str", None, required=True, help="BCP-47 locale (e.g. ko-kr)."), _JSON],
+        unwrap="data",
+    ),
+    Cmd(
+        "dictionary",
+        "preview",
+        "dictionary.preview_pronunciation",
+        "Speak an IPA string and return a link to the audio (no credits).",
+        options=[
+            Opt("--ipa", "str", None, required=True, help="The IPA to speak."),
+            Opt("--locale", "str", None, required=True, help="BCP-47 locale; picks the engine and voice."),
+            _JSON,
+        ],
+        unwrap="data",
+    ),
+    Cmd(
+        "dictionary",
+        "recognize",
+        "dictionary.recognize_pronunciation",
+        "Read an uploaded recording of a word back as IPA candidates.",
+        args=[("upload_id", "Upload UUID of the recording.")],
+        options=[_JSON],
+        unwrap="data",
+    ),
+    Cmd(
+        "dictionary",
+        "scan",
+        "dictionary.scan_script_for_dictionary_entries",
+        "Find which dictionary entries a script mentions.",
+        options=[
+            Opt(
+                "--script",
+                "str",
+                None,
+                dest="script_text",
+                required=True,
+                transform="text_file",
+                help="The script, inline or @path/to/script.txt.",
+            ),
+            Opt(
+                "--locale",
+                "str",
+                None,
+                required=True,
+                help="BCP-47 locale to scan for; entries of its base language are considered too.",
+            ),
+            _JSON,
+        ],
+        unwrap="data",
+    ),
+    # --- workflows (facets, markdown, dictionary exclusions) -------------------------------
+    Cmd(
+        "workflows",
+        "facets",
+        "workflows.get_workflow_facets",
+        "Show the member filter values for `workflows list` (creators and people involved), with counts.",
+        # The ids returned are the ones --created-by/--touched-by take, which is how a caller
+        # finds a teammate's user id without leaving the CLI.
+        options=[
+            Opt("--status", _RUN_STATUS, None, help="Scope the counts to a workflow status."),
+            Opt("--search", "str", None, help="Scope the counts to a name search."),
+            Opt(
+                "--has-failed-run/--no-has-failed-run",
+                "bool",
+                None,
+                help="Scope the counts by failure history.",
+            ),
+            Opt("--last-run-after", "datetime", None, transform="datetime", help="Last run at or after (ISO 8601)."),
+            Opt("--last-run-before", "datetime", None, transform="datetime", help="Last run at or before (ISO 8601)."),
+            *_created_window("workflows"),
+            Opt("--created-by", "str", None, help=f"Scope to workflows created by these members. {_MEMBER_IDS_HELP}"),
+            Opt(
+                "--touched-by", "str", None, help=f"Scope to workflows these members created OR ran. {_MEMBER_IDS_HELP}"
+            ),
+            Opt("--exclude-empty", "bool", False, help="Leave untouched placeholder workflows out of the counts."),
+            _JSON,
+        ],
+        unwrap="data",
+    ),
+    Cmd(
+        "workflows",
+        "markdown",
+        "workflows.get_workflow_markdown",
+        "Render a workflow as a markdown document.",
+        args=[("workflow_id", "Workflow UUID.")],
+        options=[_JSON],
+        unwrap="data",
+    ),
+    Cmd(
+        "workflows",
+        "dictionary-exclusions",
+        "workflows.get_workflow_dictionary_exclusions",
+        "Show which dictionary entries this workflow will NOT apply.",
+        args=[("workflow_id", "Workflow UUID.")],
+        options=[_JSON],
+        unwrap="data",
+    ),
+    Cmd(
+        "workflows",
+        "set-dictionary-exclusions",
+        "workflows.replace_workflow_dictionary_exclusions",
+        "Replace the dictionary entries this workflow refuses (takes effect on the next run).",
+        args=[("workflow_id", "Workflow UUID.")],
+        options=[
+            Opt(
+                # Required on purpose: the body is the COMPLETE set, so an omitted list would be
+                # indistinguishable from "clear every exclusion".
+                "--entries",
+                "str",
+                None,
+                dest="entry_ids",
+                required=True,
+                transform="comma_list",
+                help='The complete set of entry ids to exclude, comma-separated. Pass "" to clear it.',
+            ),
+            _JSON,
+        ],
+        unwrap="data",
+    ),
+    # --- workflows runs (facets, line redo, audio) -----------------------------------------
+    Cmd(
+        "workflows",
+        "facets",
+        "workflows.get_run_facets",
+        "Show who triggered this workflow's runs, with counts (the ids `runs list --triggered-by` takes).",
+        subgroup="runs",
+        args=[("workflow_id", "Workflow UUID.")],
+        options=[
+            Opt("--status", _RUN_STATUS, None, help="Scope the counts to a run status."),
+            Opt("--search", "str", None, help="Scope the counts to a search."),
+            *_created_window("runs"),
+            _JSON,
+        ],
+        unwrap="data",
+    ),
+    Cmd(
+        "workflows",
+        "redo-line",
+        "workflows.redo_run_line",
+        "Regenerate one line of a completed run (spends credits; see redo-line-estimate).",
+        subgroup="runs",
+        args=[("workflow_id", "Workflow UUID."), ("run_id", "Run UUID."), ("line_id", "Line id within the run.")],
+        options=[_JSON],
+        unwrap="data",
+        success_msg="Regenerating the line in run {id}.",
+    ),
+    Cmd(
+        "workflows",
+        "redo-line-estimate",
+        "workflows.estimate_run_line_redo",
+        "Estimate the credits to regenerate one line of a completed run (no run is created).",
+        subgroup="runs",
+        args=[("workflow_id", "Workflow UUID."), ("run_id", "Run UUID."), ("line_id", "Line id within the run.")],
+        options=[_JSON],
+        unwrap="data",
+    ),
+    Cmd(
+        "workflows",
+        "audio-url",
+        "workflows.get_run_audio_url",
+        "Get a fresh playback URL for one audio output of a run.",
+        subgroup="runs",
+        args=[("workflow_id", "Workflow UUID."), ("run_id", "Run UUID."), ("audio_id", "Audio output id.")],
+        options=[_JSON],
+        unwrap="data",
+    ),
+    # --- voices (recommendations, media clips) ---------------------------------------------
+    Cmd(
+        "voices",
+        "recommend",
+        "voices.recommend_voices",
+        "Recommend voices for a language: a ranked shortlist, not a catalog page.",
+        options=[
+            Opt("--language", "str", None, required=True, help="Locale the voices must speak (e.g. ko-kr)."),
+            Opt("--limit", "int", None, help="How many to recommend (1-6)."),
+            Opt(
+                "--style",
+                "str",
+                None,
+                help="How the voice should sound, in plain words (e.g. 'a calm professional woman'). Not a name.",
+            ),
+            Opt("--gender", _literals(VoiceGender), None, transform="wrap_list", help="Filter by gender."),
+            Opt("--age", _literals(VoiceAge), None, transform="wrap_list", help="Filter by age band."),
+            Opt("--provider", "str", None, transform="comma_list", help="Filter by provider(s), comma-separated."),
+            Opt("--model", "str", None, transform="comma_list", help="Filter by TTS model(s), comma-separated."),
+            Opt(
+                "--exclude",
+                "str",
+                None,
+                transform="comma_list",
+                help="Voice ids already offered, comma-separated, so the next slate skips them.",
+            ),
+            Opt("--offer-round", "int", None, help="Increment to draw a different slate of equally ranked voices."),
+            _JSON,
+        ],
+        unwrap="list",
+        columns=["id", "name", "provider", "recommended_model", "gender"],
+    ),
+    Cmd(
+        "voices",
+        "clip-from-media",
+        "voices.clip_from_media",
+        "Cut the opening of an uploaded video's audio into a clip for `voices similar-to-audio`.",
+        args=[("upload_id", "Upload UUID of the video.")],
+        options=[_JSON],
+        unwrap="data",
+    ),
+    # --- uploads (playback, transcription) -------------------------------------------------
+    Cmd(
+        "uploads",
+        "playback",
+        "uploads.playback",
+        "Get a short-lived link that plays an uploaded audio file.",
+        args=[("upload_id", "Upload UUID.")],
+        options=[_JSON],
+        unwrap="data",
+    ),
+    Cmd(
+        "uploads",
+        "transcribe-estimate",
+        "uploads.estimate_upload_transcription",
+        "Show what transcribing a staged recording costs (nothing is charged).",
+        args=[("upload_id", "Upload UUID.")],
+        options=[_JSON],
+        unwrap="data",
+    ),
+    Cmd(
+        "uploads",
+        "transcribe",
+        "uploads.transcribe_upload",
+        "Turn what is said in a staged recording into script lines (spends credits).",
+        args=[("upload_id", "Upload UUID.")],
+        options=[
+            Opt(
+                "--max-credits",
+                "int",
+                None,
+                required=True,
+                help="The most this may charge, typically the credits `transcribe-estimate` quoted. "
+                "A recording that costs more is refused (409) and nothing is charged.",
+            ),
+            Opt(
+                "--language",
+                "str",
+                None,
+                help="ISO 639-1 language of the recording (en, ko) when known; detected otherwise.",
+            ),
+            _JSON,
+        ],
+        unwrap="data",
+    ),
+    # --- workspace (billing view, slug check) ----------------------------------------------
+    Cmd(
+        "workspace",
+        "credits",
+        "workspaces.get_workspace_credits",
+        "Show the credit balance governing a workspace.",
+        args=[("workspace_id", "Workspace UUID.")],
+        options=[_JSON],
+        unwrap="data",
+    ),
+    Cmd(
+        "workspace",
+        "plan",
+        "workspaces.get_workspace_plan_limits",
+        "Show the plan limits governing a workspace.",
+        args=[("workspace_id", "Workspace UUID.")],
+        options=[_JSON],
+        unwrap="data",
+    ),
+    Cmd(
+        "workspace",
+        "subscription",
+        "workspaces.get_workspace_subscription",
+        "Show the active subscription governing a workspace.",
+        args=[("workspace_id", "Workspace UUID.")],
+        options=[_JSON],
+        unwrap="data",
+    ),
+    Cmd(
+        "workspace",
+        "slug-available",
+        "workspaces.slug_available",
+        "Check whether a workspace slug is available (admin only).",
+        args=[("slug", "Candidate slug (trimmed and lowercased before the check).")],
+        options=[_JSON],
+        unwrap="data",
+    ),
+    # --- account (timezone) ----------------------------------------------------------------
+    Cmd(
+        "account",
+        "set-timezone",
+        "users.update_current_timezone",
+        "Set the IANA timezone Onepin uses to send you email at a sensible local hour.",
+        args=[("timezone", "IANA timezone name (e.g. Asia/Seoul).")],
+        options=[_JSON],
         unwrap="data",
     ),
 ]

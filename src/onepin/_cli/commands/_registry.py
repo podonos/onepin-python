@@ -28,7 +28,8 @@ _GROUP_HELP = {
     "usage": "Inspect workspace usage and activity.",
     "nodes": "Inspect available workflow node types.",
     "providers": "Browse the speech synthesis provider and model catalog.",
-    "account": "Inspect the signed-in account: credits, plan, notifications.",
+    "account": "Inspect the signed-in account: credits, plan, notifications, timezone.",
+    "dictionary": "Manage the workspace pronunciation dictionary.",
 }
 
 _SUBGROUP_HELP = {
@@ -122,6 +123,17 @@ def _wire_composites(groups: dict[str, typer.Typer]) -> None:
     uploads.command(name="create", help="Upload a file via the presigned-S3 flow.")(composites.upload_create)
 
     voices.command(name="sample", help="Fetch or play preview audio for one or more voices.")(composites.voices_sample)
+    voices.command(name="similar-to-audio", help="Find the catalog voices that sound most like an audio clip.")(
+        composites.voices_similar_to_audio
+    )
+    voices.command(name="measure-pace", help="Measure how fast an audio clip is spoken.")(
+        composites.voices_measure_pace
+    )
+
+    dictionary = groups.setdefault("dictionary", typer.Typer(help=_GROUP_HELP["dictionary"], no_args_is_help=True))
+    dictionary.command(name="import", help="Create many dictionary entries from a CSV or JSON file.")(
+        composites.dictionary_import
+    )
 
 
 def _find_subgroup(parent: typer.Typer, name: str) -> typer.Typer | None:

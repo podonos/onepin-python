@@ -8,7 +8,9 @@ Auto-derived from :data:`onepin._cli._spec.TABLE`. For each command this asserts
 - every parameter the method marks *required* is supplied by the row (positional, option,
   or const), and
 - every parameter the method *accepts* is either reachable from the CLI or listed in
-  :data:`_INTENTIONALLY_UNEXPOSED` with a reason.
+  :data:`_INTENTIONALLY_UNEXPOSED` with a reason, and
+- every method the generated client *has* is a CLI command or listed in
+  :data:`_INTENTIONALLY_UNCOVERED` with a reason.
 
 The first three are the CLI -> SDK direction: they fail loudly if a Fern regen renames or
 drops a method/param the CLI depends on.
@@ -59,10 +61,32 @@ _NEVER_A_FLAG = {"self", "request_options"}
 # look identical in a command table -- which is exactly how the voice filters sat unexposed --
 # so an entry here is a decision written down, and `test_allowlist_has_no_stale_entries`
 # deletes it the moment it stops being true.
+_RAN_BY = "Deprecated alias of `touched_by` (same filter, scheduled for removal); --touched-by covers it."
+
 _INTENTIONALLY_UNEXPOSED: dict[tuple[str, ...], dict[str, str]] = {
-    ("workflows", "list"): {
-        "ran_by": "Deprecated alias of `touched_by` (same filter, scheduled for removal); --touched-by covers it.",
-    },
+    ("workflows", "list"): {"ran_by": _RAN_BY},
+    ("workflows", "facets"): {"ran_by": _RAN_BY},
+}
+
+# SDK methods with no CLI command, keyed by dotted path, valued by reason. Same contract as
+# _INTENTIONALLY_UNEXPOSED, one level up: a new endpoint lands in the generated client on the next
+# regen with nobody in the loop, and before this list existed it reached no command and failed no
+# test -- the whole pronunciation dictionary sat unreachable from the CLI that way.
+_INTENTIONALLY_UNCOVERED: dict[str, str] = {
+    "auth.whoami": "Reached by `onepin login` / `onepin whoami` through raw httpx (`_http._call_whoami`), so "
+    "authentication works before an SDK client can be built.",
+    "nodes.get_node_detail": "`nodes show` calls the v2 node detail; v1 rejects API-key auth (see that TABLE row).",
+    "dictionary.read_pronunciations": "Reads a letter fragment selected while typing in the web editor's IPA field; "
+    "`dictionary suggest` is the whole-word question a terminal asks.",
+    "uploads.put_upload_content": "A second transport for the byte upload `uploads create` already performs through "
+    "the presigned URL.",
+    "workflows.check_workflow_name_availability": "Deprecated shim kept for the pre-auto-name web client.",
+    "workflows.estimate_workflow": "Documented as equivalent to `POST /runs/preview`, which `workflows preview-run` "
+    "calls; the API says to prefer that path.",
+    "workflows.update_workflow": "Full replace (PUT). `workflows update` (PATCH) sets the same fields without "
+    "wiping the ones a caller leaves out.",
+    "workspaces.create_workspace_org_checkout": "Creates a Stripe Checkout page for card entry, which needs a browser "
+    "and a return URL.",
 }
 
 
@@ -300,14 +324,18 @@ def test_allowlist_has_no_stale_entries() -> None:
 # The checks above are parametrized over TABLE, so they see only the spec-driven commands.
 # The composites in `onepin._cli.commands.composites` call the SDK directly and are invisible
 # to every one of them -- including `workflows duplicate` and `workflows preview-run`, which
-# were TABLE rows until they grew flags the table cannot express. `regen.yml` runs `tests/build`
-# and nothing else, so without the checks below a regen that renames `duplicate_workflow`
-# leaves the generated PR green and surfaces as an AttributeError in a user's terminal.
+# were TABLE rows until they grew flags the table cannot express. Not every composite has a
+# test that goes through the real client, so without the checks below a regen that renames
+# `duplicate_workflow` can leave the generated PR green and surface as an AttributeError in a
+# user's terminal.
 #
 # Keyed by dotted SDK path, valued by the params the composite actually passes.
 _COMPOSITE_CALLS: dict[str, frozenset[str]] = {
+    "dictionary.bulk_create_dictionary_entries": frozenset({"entries", "workspace_id"}),
     "uploads.create": frozenset({"filename", "category", "workspace_id"}),
+    "voices.find_voices_similar_to_audio": frozenset({"request", "limit", "language"}),
     "voices.get": frozenset({"voice_id", "workspace_id"}),
+    "voices.measure_audio_pace": frozenset({"request"}),
     "voices.preview": frozenset({"voice_id", "language", "model", "workspace_id"}),
     "workflows.download_run": frozenset({"workflow_id", "run_id", "workspace_id", "format"}),
     "workflows.download_run_node": frozenset({"workflow_id", "run_id", "node_id", "workspace_id"}),
@@ -422,6 +450,68 @@ def test_composite_calls_covers_every_sdk_call_site() -> None:
 
     unused = set(_COMPOSITE_CALLS) - called
     assert not unused, f"_COMPOSITE_CALLS lists {sorted(unused)}, which composites.py no longer calls — drop it"
+
+
+# === every SDK method reaches the CLI ====================================================
+
+
+def _sdk_methods() -> set[str]:
+    """Every public method on a built client, as dotted paths (``workflows.runs.start``).
+
+    Walked from the live object rather than parsed from source, so it sees exactly what a
+    caller can call: sub-clients are followed, ``with_raw_response`` and private helpers are not.
+    """
+    found: set[str] = set()
+
+    def walk(obj: object, prefix: str) -> None:
+        for name in dir(obj):
+            if name.startswith("_") or name == "with_raw_response":
+                continue
+            attr = getattr(obj, name)
+            if inspect.ismethod(attr):
+                found.add(prefix + name)
+            elif type(attr).__module__.startswith("onepin.") and type(attr).__name__.endswith("Client"):
+                walk(attr, f"{prefix}{name}.")
+
+    walk(OnePinClient(token="op_live_test"), "")
+    return found
+
+
+def _cli_methods() -> set[str]:
+    return {path for cmd in TABLE for path in cmd.method_paths} | set(_COMPOSITE_CALLS)
+
+
+def test_sdk_method_discovery_finds_the_client() -> None:
+    """Guard the walk itself: an empty discovery would make the check below pass by vacuity."""
+    methods = _sdk_methods()
+
+    assert len(methods) >= 80, f"only {len(methods)} SDK methods discovered — the client shape likely changed"
+    assert {"workflows.runs.start", "voices.list"} <= methods
+
+
+def test_every_sdk_method_reaches_the_cli() -> None:
+    """A method the SDK gains must become a command, or be excused with a reason.
+
+    This is what makes a brand-new endpoint fail the regen PR. The parameter checks above only
+    look at methods a command already calls, so a new endpoint passed all of them untouched.
+    """
+    missing = _sdk_methods() - _cli_methods() - set(_INTENTIONALLY_UNCOVERED)
+
+    assert not missing, (
+        f"{sorted(missing)} have no CLI command. Add a Cmd row to _spec.py (or a composite in "
+        f"commands/composites.py plus its _COMPOSITE_CALLS entry), or record the decision in "
+        f"_INTENTIONALLY_UNCOVERED with the reason."
+    )
+
+
+def test_uncovered_allowlist_has_no_stale_entries() -> None:
+    methods = _sdk_methods()
+    covered = _cli_methods()
+
+    for dotted, reason in _INTENTIONALLY_UNCOVERED.items():
+        assert dotted in methods, f"_INTENTIONALLY_UNCOVERED names {dotted}, which the SDK no longer has — drop it"
+        assert dotted not in covered, f"_INTENTIONALLY_UNCOVERED excuses {dotted}, which a command now calls — drop it"
+        assert reason.strip(), f"{dotted}: allowlisted with no reason"
 
 
 # === generated reference.md vs the generated clients =====================================

@@ -20,22 +20,24 @@ position.
 
 | Group | What it covers |
 |-------|----------------|
-| `workflows` | CRUD + `run`, `preview-run`, `duplicate`, `set-voice`, `definition-schema`, `uploads`; subgroup `runs` |
-| `workflows runs` | `list`, `show`, `status`, `steps`, `overview`, `data`, `summary`, `cancel`, `download`, `download-node` |
+| `workflows` | CRUD + `run`, `preview-run`, `duplicate`, `set-voice`, `definition-schema`, `uploads`, `facets`, `markdown`, `dictionary-exclusions`, `set-dictionary-exclusions`; subgroup `runs` |
+| `workflows runs` | `list`, `show`, `status`, `steps`, `overview`, `data`, `summary`, `cancel`, `download`, `download-node`, `facets`, `audio-url`, `redo-line-estimate`, `redo-line` (spends credits: quote the estimate first) |
 | `templates` | `list`, `show`, `create`, `update`, `delete`, `clone`, `favorite`, `unfavorite` |
-| `voices` | `list`, `facets`, `show`, `similar`, `sample`, `favorite`, `unfavorite` |
-| `uploads` | `create` (presigned S3), `confirm`, `delete` |
-| `workspace` | `list`, `show`, `create`, `update`, `delete`, `settings`; subgroup `members` |
+| `voices` | `list`, `facets`, `show`, `similar`, `recommend`, `similar-to-audio --file`, `measure-pace --file`, `clip-from-media`, `sample`, `favorite`, `unfavorite` |
+| `uploads` | `create` (presigned S3), `confirm`, `delete`, `playback`, `transcribe-estimate`, `transcribe --max-credits` |
+| `workspace` | `list`, `show`, `create`, `update`, `delete`, `settings`, `credits`, `plan`, `subscription`, `slug-available`; subgroup `members` |
 | `workspace members` | `list`, `invite`, `set-role`, `remove`, `accept`, `invite-role`, `revoke-invite` |
 | `usage` | `summary`, `by-language`, `activity` (`--range 30d/60d/90d`) |
 | `nodes` | `list`, `show <node_type>` (workflow node types + runtime options) |
+| `dictionary` | pronunciation entries: `list`, `search`, `languages`, `create`, `update`, `delete`, `import --file` (CSV/JSON), `suggest`, `preview`, `recognize`, `scan --script` |
+| `account` | `credits`, `plan`, `templates`, `notifications`, `set-timezone` |
 | `auth` | `login`, `logout`, `whoami` |
 | `skill` | `install`, `path`, `uninstall` — manage this skill's own files (Claude Code, Cursor, Codex, Gemini, Copilot) |
 | `schema` | the JSON manifest (the contract) |
 
 ## Destructive commands (need `--yes`; confirm with the user first)
 
-`workflows delete` · `workflows runs cancel` · `templates delete` · `uploads delete` ·
+`workflows delete` · `workflows runs cancel` · `templates delete` · `uploads delete` · `dictionary delete` ·
 `workspace delete` · `workspace members remove` · `workspace members revoke-invite` ·
 `skill uninstall` (local files only — reversible with `skill install`).
 Under `--json` without `--yes` they return `CONFIRMATION_REQUIRED` — that

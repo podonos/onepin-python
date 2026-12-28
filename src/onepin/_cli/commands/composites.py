@@ -16,7 +16,7 @@ from typing import Any, Optional
 import typer
 
 from onepin._cli._ctx import CliError, api_errors, get_client, output_json, to_jsonable
-from onepin._cli.render import render_json
+from onepin._cli.render import render_json, render_table
 
 # Run states that end polling. SDK reports run status as a raw str (no enum to import);
 # this is the documented drift risk, covered by the SDK contract test.
@@ -914,7 +914,163 @@ def definition_schema(
     render_json(schema)
 
 
+# === voices similar-to-audio / measure-pace ==============================================
+
+_AUDIO_FILE_HELP = (
+    "Audio clip: a few seconds of clear speech, 5 MB at most (MP3, M4A/AAC, OGG, FLAC, WAV, WebM, MP4). "
+    "The format is read from the file itself, not its extension."
+)
+
+
+def voices_similar_to_audio(
+    file: str = typer.Option(..., "--file", help=_AUDIO_FILE_HELP),
+    limit: Optional[int] = typer.Option(None, "--limit", help="How many voices to return (1-50)."),
+    language: Optional[str] = typer.Option(
+        None, "--language", help="Only voices that speak these locale(s), comma-separated (e.g. en-us,ko-kr)."
+    ),
+    json_output_local: bool = typer.Option(False, "--json", help="Emit JSON instead of a table."),
+) -> None:
+    """Find the catalog voices that sound most like a recording, ranked by similarity.
+
+    ``voices similar`` starts from a voice already in the catalog; this starts from a clip of
+    someone speaking. For a video, cut the audio first with ``voices clip-from-media``.
+    """
+    json_on = output_json(json_output_local)
+    with api_errors(json_on):
+        audio = Path(file).read_bytes()
+        kwargs: dict[str, Any] = {}
+        if limit is not None:
+            kwargs["limit"] = limit
+        languages = _split_commas(language)
+        if languages:
+            kwargs["language"] = languages
+        client = get_client()
+        resp = client.voices.find_voices_similar_to_audio(request=audio, **kwargs)
+        rows = to_jsonable(getattr(resp, "data", resp))
+        if json_on:
+            render_json(rows)
+            return
+        render_table(rows if isinstance(rows, list) else [], ["id", "name", "provider", "similarity_score"])
+
+
+def voices_measure_pace(
+    file: str = typer.Option(..., "--file", help=_AUDIO_FILE_HELP),
+    json_output_local: bool = typer.Option(False, "--json", help="Emit JSON instead of text."),
+) -> None:
+    """Measure how fast a clip is spoken, on the same scale as each voice's ``pace``.
+
+    1.0 is the median catalog voice of the detected locale. An overall pace needs about 5 s of
+    speech, and under 10 s it is approximate; only the first 30 s are measured.
+    """
+    from onepin._cli._dispatch import _render_keyvalue
+
+    json_on = output_json(json_output_local)
+    with api_errors(json_on):
+        audio = Path(file).read_bytes()
+        client = get_client()
+        resp = client.voices.measure_audio_pace(request=audio)
+        payload = to_jsonable(getattr(resp, "data", resp))
+        if json_on:
+            render_json(payload)
+            return
+        _render_keyvalue(payload)
+
+
+# === dictionary import ===================================================================
+
+_DICTIONARY_FIELDS = ("word", "locale", "ipa", "type", "description")
+
+
+def dictionary_import(
+    file: str = typer.Option(
+        ...,
+        "--file",
+        help="A .csv with a header row (word, locale, and optionally ipa, type, description), "
+        "or a .json array of objects with those keys.",
+    ),
+    json_output_local: bool = typer.Option(False, "--json", help="Emit JSON instead of text."),
+) -> None:
+    """Create many dictionary entries at once.
+
+    A row that cannot be created -- a word the workspace already has in that locale, a repeat
+    within the file, a locale this deployment does not serve -- is skipped and reported, not
+    fatal. Re-running a partly fixed file therefore lands only what is still missing.
+    """
+    rows = _read_dictionary_rows(Path(file))
+    json_on = output_json(json_output_local)
+    with api_errors(json_on):
+        from onepin.types import DictionaryCreate
+
+        entries = [DictionaryCreate(**row) for row in rows]
+        client = get_client()
+        method = client.dictionary.bulk_create_dictionary_entries
+        resp = method(entries=entries, **_maybe_workspace(method))
+        payload = to_jsonable(getattr(resp, "data", resp))
+        if json_on:
+            render_json(payload)
+            return
+        created = payload.get("created") or [] if isinstance(payload, dict) else []
+        skipped = payload.get("skipped") or [] if isinstance(payload, dict) else []
+        typer.echo(f"Created {len(created)} entries; skipped {len(skipped)}.")
+        for skip in skipped:
+            # The API indexes the submitted list from 0; people count file entries from 1.
+            number = int(skip.get("index", 0)) + 1
+            typer.echo(f"  entry {number}: {skip.get('word')} ({skip.get('locale')}) -- {skip.get('reason')}")
+
+
+def _read_dictionary_rows(path: Path) -> list[dict[str, str]]:
+    """Parse ``--file`` into entry dicts, refusing anything that would be silently dropped.
+
+    An unknown column is an error rather than ignored: a file that calls its IPA column
+    ``pronunciation`` would otherwise import every word with no pronunciation at all.
+    """
+    try:
+        # utf-8-sig: spreadsheet exports commonly start with a BOM, which would otherwise
+        # become part of the first header name.
+        text = path.read_text(encoding="utf-8-sig")
+    except OSError as exc:
+        raise typer.BadParameter(f"--file: could not read {path}: {exc}") from exc
+
+    records: list[dict[Any, Any]]
+    if path.suffix.lower() == ".json":
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise typer.BadParameter(f"--file is not valid JSON: {exc}") from exc
+        if not isinstance(data, list) or not all(isinstance(item, dict) for item in data):
+            raise typer.BadParameter("--file JSON must be an array of objects.")
+        records = data
+    else:
+        import csv
+        import io
+
+        records = list(csv.DictReader(io.StringIO(text)))
+
+    rows: list[dict[str, str]] = []
+    for number, record in enumerate(records, start=1):
+        if None in record:
+            raise typer.BadParameter(f"--file entry {number}: more cells than header columns.")
+        unknown = sorted(str(key) for key in record if key not in _DICTIONARY_FIELDS)
+        if unknown:
+            raise typer.BadParameter(
+                f"--file entry {number}: unknown field(s) {', '.join(unknown)}; "
+                f"expected {', '.join(_DICTIONARY_FIELDS)}."
+            )
+        row = {key: str(value).strip() for key, value in record.items() if value is not None and str(value).strip()}
+        missing = [key for key in ("word", "locale") if key not in row]
+        if missing:
+            raise typer.BadParameter(f"--file entry {number}: missing {' and '.join(missing)}.")
+        rows.append(row)
+    if not rows:
+        raise typer.BadParameter("--file has no entries.")
+    return rows
+
+
 # === Shared helpers ======================================================================
+
+
+def _split_commas(value: Optional[str]) -> list[str]:
+    return [piece.strip() for piece in value.split(",") if piece.strip()] if value else []
 
 
 def _run_scoped_kwargs(
