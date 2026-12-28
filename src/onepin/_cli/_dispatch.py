@@ -194,6 +194,27 @@ def _accepts_workspace_kwarg(method: Callable[..., Any]) -> bool:
     return param.kind == inspect.Parameter.KEYWORD_ONLY
 
 
+def _route_args(method: Callable[..., Any], cmd: Cmd, values: list[Any], kwargs: dict[str, Any]) -> list[Any]:
+    """Return the positional SDK args, moving each one ``method`` takes keyword-only into ``kwargs``.
+
+    A ``Cmd`` row's ``args`` are positional on the command line whatever the SDK does with them,
+    but Fern makes only path parameters positional: a required query or body parameter comes
+    after ``*``, and forwarding it positionally is a ``TypeError`` on every invocation.
+    """
+    try:
+        params = inspect.signature(method).parameters
+    except (TypeError, ValueError):
+        return values
+    positional: list[Any] = []
+    for (dest, _), value in zip(cmd.args, values):
+        param = params.get(dest)
+        if param is not None and param.kind == inspect.Parameter.KEYWORD_ONLY:
+            kwargs[dest] = value
+        else:
+            positional.append(value)
+    return positional
+
+
 def _build_kwargs(cmd: Cmd, bound: dict[str, Any]) -> tuple[list[Any], dict[str, Any]]:
     """Split the bound CLI arguments into positional SDK args and keyword SDK args.
 
@@ -563,6 +584,7 @@ def _run(cmd: Cmd, bound: dict[str, Any]) -> None:
         client = get_client()
         method = _resolve_method(client, cmd.method_paths)
         positional, kwargs = _build_kwargs(cmd, bound)
+        positional = _route_args(method, cmd, positional, kwargs)
         workspace = _state.root_options.get("workspace")
         if _accepts_workspace_kwarg(method) and workspace:
             kwargs["workspace_id"] = workspace

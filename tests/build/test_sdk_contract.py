@@ -5,6 +5,8 @@ Auto-derived from :data:`onepin._cli._spec.TABLE`. For each command this asserts
 - the dotted ``method`` path resolves to a callable on a built client,
 - each positional arg and each forwarded option ``dest`` is a parameter the method accepts
   (or the method accepts ``**kwargs``),
+- each positional arg reaches the parameter of its own name the way the dispatcher sends it
+  (positionally, or by keyword where the method takes it keyword-only),
 - every parameter the method marks *required* is supplied by the row (positional, option,
   or const), and
 - every parameter the method *accepts* is either reachable from the CLI or listed in
@@ -12,10 +14,10 @@ Auto-derived from :data:`onepin._cli._spec.TABLE`. For each command this asserts
 - every method the generated client *has* is a CLI command or listed in
   :data:`_INTENTIONALLY_UNCOVERED` with a reason.
 
-The first three are the CLI -> SDK direction: they fail loudly if a Fern regen renames or
+The first four are the CLI -> SDK direction: they fail loudly if a Fern regen renames or
 drops a method/param the CLI depends on.
 
-The last one is SDK -> CLI, and it is the direction that actually goes wrong here. The
+The last two are SDK -> CLI, and it is the direction that actually goes wrong here. The
 BE -> SDK half of the pipeline is automatic, so a new query parameter lands in
 ``src/onepin/<resource>/client.py`` on the next regen with nobody in the loop; the SDK -> CLI
 half is hand-written, so it lands nowhere. Nothing was red while ``GET /voices`` grew
@@ -41,7 +43,7 @@ from typing import get_args
 
 import pytest
 
-from onepin._cli._dispatch import _accepts_workspace_kwarg, _resolve_method
+from onepin._cli._dispatch import _accepts_workspace_kwarg, _resolve_method, _route_args
 from onepin._cli._spec import TABLE, Cmd
 from onepin.client import OnePinClient
 from onepin.types import NodeType
@@ -244,6 +246,25 @@ def test_required_params_supplied(cmd: Cmd) -> None:
         required = param.default is inspect.Parameter.empty
         if required:
             assert name in supplied, f"{cmd.method} requires {name!r} but the TABLE row does not supply it"
+
+
+@pytest.mark.parametrize("cmd", [cmd for cmd in TABLE if cmd.args], ids=lambda c: ".".join(c.path))
+def test_args_bind_to_their_own_params(cmd: Cmd) -> None:
+    """Each positional CLI arg must reach the SDK param of the same name, the way the dispatcher sends it.
+
+    The checks above compare names only, and a name match says nothing about how the value is
+    passed: a keyword-only param sent positionally is a ``TypeError`` on every call, and two path
+    params declared out of order swap silently.
+    """
+    method = _resolve_cmd_method(cmd)
+    values = [f"<{dest}>" for dest, _ in cmd.args]
+    kwargs: dict[str, object] = {}
+    positional = _route_args(method, cmd, list(values), kwargs)
+
+    bound = inspect.signature(method).bind_partial(*positional, **kwargs)
+
+    for (dest, _), value in zip(cmd.args, values):
+        assert bound.arguments.get(dest) == value, f"{cmd.method}: the {dest!r} arg does not reach the {dest!r} param"
 
 
 def _exposed_dests(cmd: Cmd) -> set[str]:

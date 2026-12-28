@@ -240,6 +240,33 @@ class TestConditionalWorkspace:
         assert _dispatch._accepts_workspace_kwarg(no_ws) is False
 
 
+class TestRouteArgs:
+    _CMD = Cmd("x", "y", "x.y", "x", args=[("workflow_id", ""), ("slug", "")])
+
+    def test_keyword_only_arg_moves_to_kwargs(self) -> None:
+        def method(workflow_id, *, slug, workspace_id=None):
+            return None
+
+        kwargs: dict[str, object] = {"workspace_id": "ws"}
+        positional = _dispatch._route_args(method, self._CMD, ["wf", "acme"], kwargs)
+
+        assert positional == ["wf"]
+        assert kwargs == {"workspace_id": "ws", "slug": "acme"}
+
+    def test_positional_args_stay_positional(self) -> None:
+        def method(workflow_id, slug, *, workspace_id=None):
+            return None
+
+        kwargs: dict[str, object] = {}
+        assert _dispatch._route_args(method, self._CMD, ["wf", "acme"], kwargs) == ["wf", "acme"]
+        assert kwargs == {}
+
+    def test_uninspectable_method_leaves_args_positional(self) -> None:
+        kwargs: dict[str, object] = {}
+        assert _dispatch._route_args(object(), self._CMD, ["wf", "acme"], kwargs) == ["wf", "acme"]  # type: ignore[arg-type]
+        assert kwargs == {}
+
+
 class TestRedaction:
     def test_masks_secret_fields(self) -> None:
         out = _dispatch._redact({"api_key": "sk-abcdef1234", "name": "ok"})

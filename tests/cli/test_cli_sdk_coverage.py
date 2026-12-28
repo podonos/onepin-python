@@ -9,6 +9,7 @@ through the real SDK under respx, because the request body is the thing that can
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
 from pathlib import Path
@@ -22,6 +23,7 @@ from typer.testing import CliRunner
 
 from onepin._cli import _dispatch
 from onepin._cli.main import app
+from onepin.client import OnePinClient
 
 runner = CliRunner()
 _BASE = "https://api.onepin.ai"
@@ -29,8 +31,26 @@ _META = {"request_id": "01JTEST00000000000000000000", "timestamp": "2025-01-01T0
 _TS = "2025-01-01T00:00:00Z"
 
 
+_REAL_CLIENT = OnePinClient(token="op_live_test")
+
+
+def _real_signature(path: str) -> inspect.Signature | None:
+    obj: Any = _REAL_CLIENT
+    for part in path.split("."):
+        obj = getattr(obj, part, None)
+        if obj is None:
+            return None
+    return inspect.signature(obj) if inspect.ismethod(obj) else None
+
+
 class _Recorder:
-    """Stands in for the SDK client: any attribute path is callable and records the call."""
+    """Stands in for the SDK client: any attribute path is callable and records the call.
+
+    A path that names a real SDK method takes that method's signature, both as what the
+    dispatcher inspects and as what a call must bind to. Accepting any call shape would pass a
+    keyword-only parameter sent positionally, which the real client rejects with ``TypeError``
+    on every invocation.
+    """
 
     def __init__(self, calls: list[tuple[str, tuple, dict]], path: str = "") -> None:
         self._calls = calls
@@ -41,7 +61,14 @@ class _Recorder:
             raise AttributeError(name)
         return _Recorder(self._calls, f"{self._path}.{name}" if self._path else name)
 
+    @property
+    def __signature__(self) -> inspect.Signature | None:
+        return _real_signature(self._path)
+
     def __call__(self, *args: Any, **kwargs: Any) -> SimpleNamespace:
+        signature = self.__signature__
+        if signature is not None:
+            signature.bind(*args, **kwargs)
         self._calls.append((self._path, args, kwargs))
         return SimpleNamespace(data=[{"id": "x-1"}], pagination=SimpleNamespace(total=1, limit=50))
 
@@ -80,8 +107,8 @@ _CASES = [
     (
         ["dictionary", "search", "acme", "--locale", "ko-kr"],
         "dictionary.search_dictionary_entries",
-        ("acme",),
-        {"locale": ["ko-kr"]},
+        (),
+        {"search": "acme", "locale": ["ko-kr"]},
     ),
     (["dictionary", "languages"], "dictionary.list_dictionary_languages", (), {}),
     (
@@ -95,8 +122,8 @@ _CASES = [
     (
         ["dictionary", "suggest", "Onepin", "--locale", "en-us"],
         "dictionary.suggest_pronunciations",
-        ("Onepin",),
-        {"locale": "en-us"},
+        (),
+        {"word": "Onepin", "locale": "en-us"},
     ),
     (
         ["dictionary", "preview", "--ipa", "wʌnpɪn", "--locale", "en-us"],
@@ -104,7 +131,7 @@ _CASES = [
         (),
         {"ipa": "wʌnpɪn", "locale": "en-us"},
     ),
-    (["dictionary", "recognize", "up-1"], "dictionary.recognize_pronunciation", ("up-1",), {}),
+    (["dictionary", "recognize", "up-1"], "dictionary.recognize_pronunciation", (), {"upload_id": "up-1"}),
     (
         ["dictionary", "scan", "--script", "Hello Onepin", "--locale", "en-us"],
         "dictionary.scan_script_for_dictionary_entries",
@@ -185,7 +212,7 @@ _CASES = [
             "provider": ["elevenlabs"],
         },
     ),
-    (["voices", "clip-from-media", "up-1"], "voices.clip_from_media", ("up-1",), {}),
+    (["voices", "clip-from-media", "up-1"], "voices.clip_from_media", (), {"upload_id": "up-1"}),
     (["uploads", "playback", "up-1"], "uploads.playback", ("up-1",), {}),
     (["uploads", "transcribe-estimate", "up-1"], "uploads.estimate_upload_transcription", ("up-1",), {}),
     (
@@ -197,8 +224,8 @@ _CASES = [
     (["workspace", "credits", "ws-1"], "workspaces.get_workspace_credits", ("ws-1",), {}),
     (["workspace", "plan", "ws-1"], "workspaces.get_workspace_plan_limits", ("ws-1",), {}),
     (["workspace", "subscription", "ws-1"], "workspaces.get_workspace_subscription", ("ws-1",), {}),
-    (["workspace", "slug-available", "acme"], "workspaces.slug_available", ("acme",), {}),
-    (["account", "set-timezone", "Asia/Seoul"], "users.update_current_timezone", ("Asia/Seoul",), {}),
+    (["workspace", "slug-available", "acme"], "workspaces.slug_available", (), {"slug": "acme"}),
+    (["account", "set-timezone", "Asia/Seoul"], "users.update_current_timezone", (), {"timezone": "Asia/Seoul"}),
 ]
 
 

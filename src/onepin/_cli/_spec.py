@@ -114,7 +114,8 @@ class Cmd:
         fallback_methods: Transitional SDK method paths tried in order when ``method`` is absent.
         help: Command help text.
         subgroup: Optional nested sub-Typer (``runs``, ``members``, ``stats``).
-        args: Positional arguments, ``[(dest, help)]``; forwarded positionally in order.
+        args: Positional arguments, ``[(dest, help)]``; forwarded positionally in order, except that
+            one the SDK method takes keyword-only is forwarded by keyword.
         options: Optional flags.
         consts: Constant keyword arguments always injected (e.g. ``context_type="workflow"``).
         unwrap: Output mode -- ``"pager"``, ``"list"``, ``"data"``, or ``"action"``.
