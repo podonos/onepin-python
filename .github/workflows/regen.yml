@@ -382,6 +382,10 @@ jobs:
 
       - name: Let Claude close the drift
         if: steps.key.outputs.present == 'true'
+        # Below the job's 60 so the agent runs out of time as a failed step, which the push step
+        # still follows, rather than as a job timeout, which cancels the job and skips the push
+        # along with every commit the agent made. 150 turns can outlast an hour.
+        timeout-minutes: 50
         uses: anthropics/claude-code-action@v1.0.298
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
@@ -492,8 +496,8 @@ jobs:
         # Pushing as the App (not GITHUB_TOKEN) is what makes ci.yml re-run on the new commit --
         # the merge gate is ci.yml, so a push that triggers nothing leaves the PR red either way.
         #
-        # `!cancelled()` because the agent step fails when it runs out of turns, and the commits
-        # it made before that are finished work: dropping them restarts a big regen from zero.
+        # `!cancelled()` because the agent step fails when it runs out of turns or time, and the
+        # commits it made before that are finished work: dropping them restarts a big regen from zero.
         # They get no less scrutiny for it -- ci.yml and a reviewer still stand between them and
         # main.
         if: ${{ !cancelled() && steps.key.outputs.present == 'true' }}
